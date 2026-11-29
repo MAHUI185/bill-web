@@ -203,13 +203,16 @@
 
   async function load() {
     try {
-      const [qRes, pRes] = await Promise.all([
-        sb.rpc('receiver_queue', { p_token: token }),
-        sb.rpc('receiver_next', { p_token: token }).catch(() => ({ data: null }))
-      ]);
+      const qRes = await sb.rpc('receiver_queue', { p_token: token });
       if (qRes.error) throw qRes.error;
       rows = qRes.data || [];
-      priority = (pRes && pRes.data && pRes.data[0]) || null;
+
+      priority = null;
+      try {
+        const pRes = await sb.rpc('receiver_next', { p_token: token });
+        priority = (pRes && pRes.data && pRes.data[0]) || null;
+      } catch (e) { /* 优先车辆加载失败不影响队列 */ }
+
       $('msg').innerText = '';
       render();
       $('updated').innerText = '更新于 ' + new Date().toLocaleTimeString();
