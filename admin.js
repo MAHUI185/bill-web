@@ -4664,7 +4664,7 @@ async function renderDockQueue(v) {
         </div>
 
         <table>
-          <tr><th>签到时间</th><th>预约码</th><th>物流商 / 厂商</th><th>司机</th><th>本码货量</th><th>预约时段</th><th>状态 / 码头</th><th>操作</th></tr>
+          <tr><th>签到时间</th><th>车辆 / 预约码</th><th>物流商 / 厂商</th><th>司机</th><th>本车货量</th><th>预约时段</th><th>状态 / 码头</th><th>操作</th></tr>
           <tbody>
             ${rows.map(r => {
               const codes = String(r.codes || '').split(',').filter(Boolean)
@@ -4700,7 +4700,7 @@ async function renderDockQueue(v) {
         </table>
 
         <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px;">
-          <span style="font-size:13px;color:#666;">共 ${total} 个码，第 ${page + 1} / ${totalPages} 页</span>
+          <span style="font-size:13px;color:#666;">共 ${total} 车，第 ${page + 1} / ${totalPages} 页</span>
           <button class="secondary small" id="btn-prev" ${page === 0 ? 'disabled' : ''}>上一页</button>
           <button class="secondary small" id="btn-next" ${page >= totalPages - 1 ? 'disabled' : ''}>下一页</button>
         </div>

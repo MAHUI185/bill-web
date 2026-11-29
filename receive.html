@@ -18,6 +18,7 @@
   .cards { display: flex; flex-direction: column; gap: 10px; }
   .card { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.06); border-left: 4px solid #cbd5e1; }
   .card.calling { border-left-color: #f97316; }
+  .card.priority { border-left-color: #16a34a; background: #f0fdf4; }
   .card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .card .code { font-size: 20px; font-weight: bold; color: #1677ff; letter-spacing: 1px; }
   .card .dock { background: #ffedd5; color: #c2410c; font-size: 13px; font-weight: bold; padding: 3px 10px; border-radius: 999px; }
@@ -72,6 +73,10 @@
 </div>
 
 <div id="workbench" style="display:none;">
+  <section id="priority-wrap" style="display:none;">
+    <h2>优先车辆</h2>
+    <div id="priority-card" class="cards"></div>
+  </section>
   <section style="padding-top:12px;">
     <button class="btn blue" id="btn-merge" style="width:100%;">合并收货（多个预约码）</button>
   </section>
@@ -110,6 +115,7 @@
   let token = localStorage.getItem(TOKEN_KEY) || '';
   let me = null;
   let rows = [];
+  let priority = null;
   let timer = null;
 
   const tick = () => { $('clock').innerText = new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5); };
@@ -169,6 +175,10 @@
       token = r.session_token;
       localStorage.setItem(TOKEN_KEY, token);
       me = { name: r.name, warehouse_code: r.warehouse_code };
+      try {
+        const mr = await rpcOne('receiver_me', { p_token: token });
+        if (mr && mr.ok) me = mr;
+      } catch (e) { /* 兼容旧函数 */ }
       showWorkbench();
     } catch (e) {
       m.innerText = '登录失败：' + (e.message || e);
@@ -193,9 +203,13 @@
 
   async function load() {
     try {
-      const { data, error } = await sb.rpc('receiver_queue', { p_token: token });
-      if (error) throw error;
-      rows = data || [];
+      const [qRes, pRes] = await Promise.all([
+        sb.rpc('receiver_queue', { p_token: token }),
+        sb.rpc('receiver_next', { p_token: token }).catch(() => ({ data: null }))
+      ]);
+      if (qRes.error) throw qRes.error;
+      rows = qRes.data || [];
+      priority = (pRes && pRes.data && pRes.data[0]) || null;
       $('msg').innerText = '';
       render();
       $('updated').innerText = '更新于 ' + new Date().toLocaleTimeString();
@@ -212,6 +226,8 @@
   }
 
   function render() {
+    renderPriority();
+
     const calling = rows.filter(v => v.queue_status === 'calling');
     const waiting = rows.filter(v => v.queue_status !== 'calling')
       .sort((a, b) => new Date(a.check_in_time || 0) - new Date(b.check_in_time || 0));
@@ -219,7 +235,10 @@
     $('calling-count').innerText = calling.length;
     $('waiting-count').innerText = waiting.length;
 
-    $('calling-list').innerHTML = calling.map(v => `
+    $('calling-list').innerHTML = calling.map(v => {
+      const ownerId = v.call_receiver_id;
+      const mine = !ownerId || String(ownerId) === String(me && me.receiver_id);
+      return `
       <div class="card calling">
         <div class="top">
           <span class="dock">${esc(v.assigned_dock || '未分配码头')}</span>
@@ -228,9 +247,14 @@
         <div class="meta">
           ${esc(v.vendor_name || '-')} · <b>${v.boxes}</b> 箱<br>
           ${esc(v.slot || '')}${v.call_time ? ' · 已卸货 ' + minutesSince(v.call_time) + ' 分钟' : ''}
+          ${v.call_receiver_name ? '<br>叫车人：' + esc(v.call_receiver_name) : ''}
         </div>
-        <button class="btn green" data-done="${esc(v.appointment_code)}">完成收货</button>
-      </div>`).join('') || '<div class="empty">暂无卸货车辆</div>';
+        <button class="btn green" data-done="${esc(v.appointment_code)}"
+          ${mine ? '' : 'disabled style="opacity:.45;"'}>
+          ${mine ? '完成收货' : '由 ' + esc(v.call_receiver_name || '他人') + ' 叫车'}
+        </button>
+      </div>`;
+    }).join('') || '<div class="empty">暂无卸货车辆</div>';
 
     $('waiting-list').innerHTML = waiting.map((v, i) => `
       <div class="card">
@@ -251,6 +275,30 @@
     document.querySelectorAll('[data-call]').forEach(b => {
       b.onclick = () => callVehicle(b.dataset.call, b.dataset.wh);
     });
+  }
+
+  function renderPriority() {
+    const wrap = $('priority-wrap');
+    if (!priority) {
+      wrap.style.display = 'none';
+      $('priority-card').innerHTML = '';
+      return;
+    }
+    wrap.style.display = 'block';
+    const p = priority;
+    $('priority-card').innerHTML = `
+      <div class="card priority">
+        <div class="top">
+          <span class="pos">优先</span>
+          <span class="code">${esc(p.appointment_code)}</span>
+        </div>
+        <div class="meta">
+          ${esc(p.vendor_names || '-')} · <b>${p.boxes || 0}</b> 箱<br>
+          ${esc(p.slot || '')}${p.is_late ? ' · <span style="color:#cf1322;">迟到</span>' : ''}
+        </div>
+        <button class="btn blue" id="btn-priority-call">叫车</button>
+      </div>`;
+    $('btn-priority-call').onclick = () => callVehicle(p.appointment_code, p.warehouse_code);
   }
 
   async function callVehicle(code, wh) {
@@ -379,10 +427,14 @@
       </select>
       <input id="mg-custom" placeholder="手动输入码头名称" style="display:none;" />
       <div style="margin:10px 0 6px;font-size:13px;color:#64748b;">勾选要合并的预约码（可多选）</div>
-      ${list.map(v => `<label class="opt">
-        <input type="checkbox" class="mg-code" value="${esc(v.appointment_code)}" />
-        <span>${esc(v.appointment_code)} · ${esc(v.vendor_name || '-')} · ${v.boxes} 箱 · ${v.queue_status === 'calling' ? '卸货中' : '等待中'}</span>
-      </label>`).join('')}
+      ${list.map(v => {
+        const ownerId = v.call_receiver_id;
+        const mine = !ownerId || String(ownerId) === String(me && me.receiver_id);
+        return `<label class="opt" ${mine ? '' : 'style="opacity:.5;"'}>
+          <input type="checkbox" class="mg-code" value="${esc(v.appointment_code)}" ${mine ? '' : 'disabled'} />
+          <span>${esc(v.appointment_code)} · ${esc(v.vendor_name || '-')} · ${v.boxes} 箱 · ${v.queue_status === 'calling' ? '卸货中' : '等待中'}${mine ? '' : '（由 ' + esc(v.call_receiver_name || '他人') + ' 叫车，不可合并）'}</span>
+        </label>`;
+      }).join('')}
       <button class="opt primary" id="mg-ok">确认合并收货</button>
       <button class="cancel" id="mg-cancel">取消</button>
     `);
