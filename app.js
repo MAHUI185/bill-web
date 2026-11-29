@@ -8,6 +8,8 @@ const SUPABASE_URL = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navig
   : 'https://gpjdzgakvqhnpykuqbfr.supabase.co'
 
 const app = document.getElementById('app')
+// DSP 业务已暂停：隐藏入库单/出库单的 DSP 类型；后续恢复业务时改为 true
+const ENABLE_DSP_TYPES = false
 let currentUser = null
 let currentProfile = null
 let isAdmin = false
@@ -747,14 +749,14 @@ async function renderFill(view) {
         <button class="secondary small" id="btn-add-in" style="margin-top:8px;">+ 添加入库行</button>
 
         <h3 style="margin:24px 0 8px;">出库单</h3>
-        <p style="font-size:12px;color:#d46b08;margin-bottom:8px;">注意：预约「DSP出库」「济转西DSP(越库)」前，必须已经预约过同货主、同商品的「DSP入库」单据。</p>
+        ${ENABLE_DSP_TYPES ? `<p style="font-size:12px;color:#d46b08;margin-bottom:8px;">注意：预约「DSP出库」「济转西DSP(越库)」前，必须已经预约过同货主、同商品的「DSP入库」单据。</p>` : ''}
         
         <div style="background:#f0f5ff; border:1px dashed #91caff; border-radius:4px; padding:12px; margin-bottom:12px;">
           <div style="font-size:13px; color:#1677ff; margin-bottom:8px; font-weight:bold;">
-            ⚡ 批量录入（智能识别 VMI/DSP）<br>
-            <span style="font-size:12px; font-weight:normal; color:#666;">复制 3 列(单号/货号/箱数)将默认 VMI 出库；复制 4 列(单号/货号/箱数/门店)将自动识别为 DSP 出库。</span>
+            ⚡ 批量录入（${ENABLE_DSP_TYPES ? '智能识别 VMI/DSP' : 'VMI 出库'}）<br>
+            <span style="font-size:12px; font-weight:normal; color:#666;">${ENABLE_DSP_TYPES ? '复制 3 列(单号/货号/箱数)将默认 VMI 出库；复制 4 列(单号/货号/箱数/门店)将自动识别为 DSP 出库。' : '复制 3 列(单号/货号/箱数)，默认 VMI 出库。'}</span>
           </div>
-          <textarea id="out-paste-area" placeholder="在此粘贴，支持多行。例如：&#10;VMI: 262881558   4303389   2&#10;DSP: 264065450   4251857   1   2017济宁店" style="width:100%; height:80px; padding:8px; border:1px solid #ccc; border-radius:4px; font-family:monospace; margin-bottom:8px;"></textarea>
+          <textarea id="out-paste-area" placeholder="在此粘贴，支持多行。例如：&#10;VMI: 262881558   4303389   2${ENABLE_DSP_TYPES ? '&#10;DSP: 264065450   4251857   1   2017济宁店' : ''}" style="width:100%; height:80px; padding:8px; border:1px solid #ccc; border-radius:4px; font-family:monospace; margin-bottom:8px;"></textarea>
           <div style="display:flex; gap:8px;">
             <button type="button" class="secondary" id="btn-parse-out" style="background:#e6f4ff; border-color:#1677ff; color:#1677ff;">添加到下方表格</button>
             <button type="button" class="secondary" id="btn-clear-paste" style="background:#fff; color:#666;">清空</button>
@@ -973,6 +975,10 @@ async function renderFill(view) {
         let storeCode = ''
         
         if (cols.length >= 4) {
+          if (!ENABLE_DSP_TYPES) {
+            errorMsgs.push(`第 ${i+1} 行：DSP 业务已暂停，暂不支持 4 列 DSP 出库`)
+            continue
+          }
           billType = 'DSP出库'
           const rawStore = cols[3]
           const matchedStore = myStores.find(s => s.store_code === rawStore || rawStore.includes(s.store_name) || rawStore.includes(s.store_code))
@@ -1483,9 +1489,9 @@ async function renderFill(view) {
       <td>
         <select data-i="${i}" data-f="bill_type" style="width:120px;margin:0;padding:4px;">
           <option value="VMI入库" ${r.bill_type==='VMI入库'?'selected':''}>VMI入库</option>
-          <option value="DSP入库" ${r.bill_type==='DSP入库'?'selected':''}>DSP入库</option>
+          ${ENABLE_DSP_TYPES ? `<option value="DSP入库" ${r.bill_type==='DSP入库'?'selected':''}>DSP入库</option>` : ''}
           <option value="济转西RT(入库)" ${r.bill_type==='济转西RT(入库)'?'selected':''}>济转西RT(入库)</option>
-          <option value="济转西DSP(入库)" ${r.bill_type==='济转西DSP(入库)'?'selected':''}>济转西DSP(入库)</option>
+          ${ENABLE_DSP_TYPES ? `<option value="济转西DSP(入库)" ${r.bill_type==='济转西DSP(入库)'?'selected':''}>济转西DSP(入库)</option>` : ''}
         </select>
       </td>
       <td><input data-i="${i}" data-f="vendor_code" value="${r.vendor_code}" readonly style="width:80px;margin:0;padding:4px;background:#f5f5f5;" /></td>
@@ -1565,11 +1571,11 @@ async function renderFill(view) {
       <td>
         <select data-i="${i}" data-f="bill_type" style="width:140px;margin:0;padding:4px;">
           <option value="VMI出库" ${r.bill_type==='VMI出库'?'selected':''}>VMI出库</option>
-          <option value="DSP出库" ${r.bill_type==='DSP出库'?'selected':''}>DSP出库</option>
+          ${ENABLE_DSP_TYPES ? `<option value="DSP出库" ${r.bill_type==='DSP出库'?'selected':''}>DSP出库</option>` : ''}
           <option value="济转西RT(留库)" ${r.bill_type==='济转西RT(留库)'?'selected':''}>济转西RT(留库)</option>
           <option value="济转西RT(越库)" ${r.bill_type==='济转西RT(越库)'?'selected':''}>济转西RT(越库)</option>
-          <option value="济转西DSP(留库)" ${r.bill_type==='济转西DSP(留库)'?'selected':''}>济转西DSP(留库)</option>
-          <option value="济转西DSP(越库)" ${r.bill_type==='济转西DSP(越库)'?'selected':''}>济转西DSP(越库)</option>
+          ${ENABLE_DSP_TYPES ? `<option value="济转西DSP(留库)" ${r.bill_type==='济转西DSP(留库)'?'selected':''}>济转西DSP(留库)</option>
+          <option value="济转西DSP(越库)" ${r.bill_type==='济转西DSP(越库)'?'selected':''}>济转西DSP(越库)</option>` : ''}
         </select>
       </td>
       <td><input data-i="${i}" data-f="source_no" value="${r.source_no || ''}" placeholder="采购单号" style="width:100px;margin:0;padding:4px;" /></td>
