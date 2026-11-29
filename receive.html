@@ -99,7 +99,9 @@
 
 <script>
 (function () {
-  const SUPABASE_URL = 'https://gpjdzgakvqhnpykuqbfr.supabase.co';
+  const SUPABASE_URL = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent)
+    ? 'https://api.mahui.pw'
+    : 'https://gpjdzgakvqhnpykuqbfr.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_vUAhYoF1D51WyWlPnLzSlA_JDBODtaW';
   const TOKEN_KEY = 'dock_receiver_token_v1';
 
@@ -146,14 +148,27 @@
     return Array.isArray(data) ? data[0] : data;
   }
 
+  function withTimeout(promise, ms, message) {
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(message || '网络超时，请重试')), ms);
+      Promise.resolve(promise).then(
+        (v) => { clearTimeout(t); resolve(v); },
+        (e) => { clearTimeout(t); reject(e); }
+      );
+    });
+  }
+
   async function boot() {
     if (token) {
       try {
-        const r = await rpcOne('receiver_me', { p_token: token });
+        const r = await withTimeout(rpcOne('receiver_me', { p_token: token }), 8000);
         if (r && r.ok) { me = r; showWorkbench(); return; }
-      } catch (e) { /* 网络或 token 失效 */ }
-      token = '';
-      localStorage.removeItem(TOKEN_KEY);
+        token = '';
+        localStorage.removeItem(TOKEN_KEY);
+      } catch (e) {
+        // 网络异常时保留登录信息，等网络恢复后再试，不要清掉
+        $('lg-msg').innerText = '网络异常，登录信息已保留，恢复网络后重新打开即可';
+      }
     }
     showLogin();
   }
@@ -167,7 +182,7 @@
     $('lg-btn').disabled = true;
     $('lg-btn').innerText = '登录中...';
     try {
-      const r = await rpcOne('receiver_login', { p_name: name, p_phone: phone });
+      const r = await withTimeout(rpcOne('receiver_login', { p_name: name, p_phone: phone }), 15000);
       if (!r || !r.ok) {
         m.innerText = (r && r.message) || '登录失败';
         return;
@@ -176,9 +191,9 @@
       localStorage.setItem(TOKEN_KEY, token);
       me = { name: r.name, warehouse_code: r.warehouse_code };
       try {
-        const mr = await rpcOne('receiver_me', { p_token: token });
+        const mr = await withTimeout(rpcOne('receiver_me', { p_token: token }), 8000);
         if (mr && mr.ok) me = mr;
-      } catch (e) { /* 兼容旧函数 */ }
+      } catch (e) { /* 兼容旧函数或网络抖动 */ }
       showWorkbench();
     } catch (e) {
       m.innerText = '登录失败：' + (e.message || e);
@@ -203,13 +218,13 @@
 
   async function load() {
     try {
-      const qRes = await sb.rpc('receiver_queue', { p_token: token });
+      const qRes = await withTimeout(sb.rpc('receiver_queue', { p_token: token }), 12000);
       if (qRes.error) throw qRes.error;
       rows = qRes.data || [];
 
       priority = null;
       try {
-        const pRes = await sb.rpc('receiver_next', { p_token: token });
+        const pRes = await withTimeout(sb.rpc('receiver_next', { p_token: token }), 8000);
         priority = (pRes && pRes.data && pRes.data[0]) || null;
       } catch (e) { /* 优先车辆加载失败不影响队列 */ }
 
@@ -240,7 +255,7 @@
 
     $('calling-list').innerHTML = calling.map(v => {
       const ownerId = v.call_receiver_id;
-      const mine = !ownerId || String(ownerId) === String(me && me.receiver_id);
+      const mine = !ownerId || !(me && me.receiver_id) || String(ownerId) === String(me.receiver_id);
       return `
       <div class="card calling">
         <div class="top">
@@ -432,7 +447,7 @@
       <div style="margin:10px 0 6px;font-size:13px;color:#64748b;">勾选要合并的预约码（可多选）</div>
       ${list.map(v => {
         const ownerId = v.call_receiver_id;
-        const mine = !ownerId || String(ownerId) === String(me && me.receiver_id);
+        const mine = !ownerId || !(me && me.receiver_id) || String(ownerId) === String(me.receiver_id);
         return `<label class="opt" ${mine ? '' : 'style="opacity:.5;"'}>
           <input type="checkbox" class="mg-code" value="${esc(v.appointment_code)}" ${mine ? '' : 'disabled'} />
           <span>${esc(v.appointment_code)} · ${esc(v.vendor_name || '-')} · ${v.boxes} 箱 · ${v.queue_status === 'calling' ? '卸货中' : '等待中'}${mine ? '' : '（由 ' + esc(v.call_receiver_name || '他人') + ' 叫车，不可合并）'}</span>

@@ -104,7 +104,9 @@
     return;
   }
 
-  const SUPABASE_URL = 'https://gpjdzgakvqhnpykuqbfr.supabase.co';
+  const SUPABASE_URL = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent)
+    ? 'https://api.mahui.pw'
+    : 'https://gpjdzgakvqhnpykuqbfr.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_vUAhYoF1D51WyWlPnLzSlA_JDBODtaW';
   const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
