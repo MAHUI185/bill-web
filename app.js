@@ -2072,6 +2072,7 @@ async function renderCheckin(view) {
       </div>
       <div id="ck-list-wrap">
         <h2>到仓信息</h2>
+        <div id="ck-stats" style="font-size:13px;color:#666;margin:-4px 0 12px;">共 <b style="color:#1677ff;">0</b> 辆车 · <b style="color:#1677ff;">0</b> 箱</div>
         <div class="row" style="margin-bottom:12px;align-items:center;">
           <input id="ck-date" type="date" value="${todayBj()}" style="flex:0 0 150px;margin:0;" />
           <select id="ck-status" style="flex:0 0 130px;margin:0;">
@@ -2191,6 +2192,10 @@ async function renderCheckin(view) {
 
   function renderRows() {
     const list = filtered()
+    const statVehicles = list.length
+    const statBoxes = list.reduce((s, g) => s + (Number(g.boxes) || 0), 0)
+    const statEl = document.getElementById('ck-stats')
+    if (statEl) statEl.innerHTML = `共 <b style="color:#1677ff;">${statVehicles}</b> 辆车 · <b style="color:#1677ff;">${statBoxes}</b> 箱`
     const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
     if (page >= totalPages) page = totalPages - 1
     const slice = list.slice(page * pageSize, page * pageSize + pageSize)
