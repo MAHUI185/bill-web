@@ -104,11 +104,36 @@
     return;
   }
 
-  const SUPABASE_URL = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent)
-    ? 'https://api.mahui.pw'
-    : 'https://gpjdzgakvqhnpykuqbfr.supabase.co';
+  const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent)
+  const SUPABASE_PROXY = 'https://api.mahui.pw'
+  const SUPABASE_DIRECT = 'https://gpjdzgakvqhnpykuqbfr.supabase.co'
+  const SUPABASE_URL = IS_MOBILE ? SUPABASE_PROXY : SUPABASE_DIRECT
   const SUPABASE_KEY = 'sb_publishable_vUAhYoF1D51WyWlPnLzSlA_JDBODtaW';
-  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  async function apiFetch(input, init = {}) {
+    const url = typeof input === 'string' ? input : (input && input.url) || ''
+    if (!IS_MOBILE || !url.startsWith(SUPABASE_PROXY)) return fetch(input, init)
+
+    const directUrl = SUPABASE_DIRECT + url.slice(SUPABASE_PROXY.length)
+    const ctrl = new AbortController()
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort() }, 5000)
+    if (init.signal) init.signal.addEventListener('abort', () => ctrl.abort(), { once: true })
+
+    try {
+      const res = await fetch(input, { ...init, signal: ctrl.signal })
+      clearTimeout(timer)
+      if (res.status === 502 || res.status === 504) throw new Error('网关错误')
+      return res
+    } catch (e) {
+      clearTimeout(timer)
+      if (!timedOut && init.signal && init.signal.aborted) throw e
+      console.warn('代理请求失败，切换直连：' + (e.message || e))
+      return fetch(directUrl, init)
+    }
+  }
+
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: apiFetch } });
 
   const urlParams = new URLSearchParams(window.location.search);
   const code = (urlParams.get('code') || '').trim();
