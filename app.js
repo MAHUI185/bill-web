@@ -1115,6 +1115,9 @@ async function renderFill(view) {
         if (!boxes || boxes <= 0) return msgEl2.innerHTML = msg('箱数必须大于 0', false)
         if (!name || !phone) return msgEl2.innerHTML = msg('请填写司机姓名和手机号', false)
 
+        const unchecked = await findUncheckedAppointments()
+        if (unchecked.length) return msgEl2.innerHTML = msg(uncheckedText(unchecked), false)
+
         msgEl2.innerHTML = msg('提交中...', true)
         const { data, error } = await supabase.rpc('create_walkin_appointment', {
           p_vendor_code: myVendorCode,
@@ -1141,6 +1144,42 @@ async function renderFill(view) {
           <button class="secondary" style="width:100%;margin-top:16px;" id="wk-done">知道了</button>`
         modal.querySelector('#wk-done').onclick = close
       }
+    }
+
+    // 未签到拦截：按厂商或物流商判断，只要存在到仓日早于今天的待签到预约就拦截
+    async function findUncheckedAppointments() {
+      let q = supabase.from('bill_order')
+        .select('appointment_code, bill_type, arrival_date, arrival_time_slot, box_qty')
+        .lt('arrival_date', todayBj())
+        .eq('queue_status', 'pending')
+        .not('appointment_code', 'is', null)
+        .order('arrival_date', { ascending: false })
+        .limit(20)
+
+      if (isLogistics) {
+        q = q.eq('logistics_code', myVendorCode)
+      } else {
+        let vid = currentUser.id
+        if (isAdminDelegate) {
+          const { data: vp } = await supabase.from('vendor_profile').select('id').eq('vendor_code', myVendorCode).maybeSingle()
+          if (vp) vid = vp.id
+        }
+        q = q.eq('vendor_id', vid)
+      }
+
+      const { data, error } = await q
+      if (error) {
+        console.warn('未签到预约检查失败：', error.message)
+        return []
+      }
+      return data || []
+    }
+
+    function uncheckedText(rows) {
+      const lines = rows.slice(0, 6).map(r =>
+        `${r.appointment_code}（${r.arrival_date} ${r.arrival_time_slot || ''}，${r.bill_type === '无单预约' ? '越库' : '入库'}）`
+      ).join('；')
+      return `您还有 ${rows.length} 个未签到预约（未交货）：${lines}${rows.length > 6 ? ' 等' : ''}。请先签到或联系仓库处理后再提交。`
     }
 
     const btnSubmit = document.getElementById('btn-submit-all')
@@ -1254,6 +1293,9 @@ async function renderFill(view) {
 
       const date = validIn[0]?.arrival_date;
       if (!date) return msgEl.innerHTML = msg('请先填写到仓日期', false);
+
+      const unchecked = await findUncheckedAppointments()
+      if (unchecked.length) return msgEl.innerHTML = msg(uncheckedText(unchecked), false)
 
       // ★ 厂商自送：同一厂商 + 同一到仓日 + 同一仓库复用预约码
       // 物流商不在这里复用，选完时段后按“同一司机”合并；
