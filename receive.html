@@ -19,6 +19,14 @@
   .card { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.06); border-left: 4px solid #cbd5e1; }
   .card.calling { border-left-color: #f97316; }
   .card.priority { border-left-color: #16a34a; background: #f0fdf4; }
+  .stats-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .stats-tabs button { flex: 1; padding: 9px 0; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #475569; font-size: 14px; }
+  .stats-tabs button.active { background: #1677ff; border-color: #1677ff; color: #fff; font-weight: bold; }
+  .stats-self { background: #eff6ff; color: #1677ff; border-radius: 10px; padding: 12px; font-size: 15px; font-weight: bold; margin-bottom: 8px; }
+  .stats-rank { background: #fff; border-radius: 12px; padding: 8px 14px; }
+  .stats-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; color: #334155; }
+  .stats-row:last-child { border-bottom: none; }
+  .stats-row.me { color: #1677ff; font-weight: bold; }
   .card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .card .code { font-size: 20px; font-weight: bold; color: #1677ff; letter-spacing: 1px; }
   .card .dock { background: #ffedd5; color: #c2410c; font-size: 13px; font-weight: bold; padding: 3px 10px; border-radius: 999px; }
@@ -73,6 +81,16 @@
 </div>
 
 <div id="workbench" style="display:none;">
+  <section id="stats-section">
+    <h2>收货统计</h2>
+    <div class="stats-tabs">
+      <button data-stats-range="today" class="active">今日</button>
+      <button data-stats-range="week">本周</button>
+      <button data-stats-range="month">本月</button>
+    </div>
+    <div id="stats-self" class="stats-self">本人：-- 车 · -- 箱</div>
+    <div id="stats-rank" class="stats-rank"></div>
+  </section>
   <section id="priority-wrap" style="display:none;">
     <h2>优先车辆</h2>
     <div id="priority-card" class="cards"></div>
@@ -142,6 +160,7 @@
   let me = null;
   let rows = [];
   let priority = null;
+  let statsRange = 'today';
   let timer = null;
 
   const tick = () => { $('clock').innerText = new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5); };
@@ -163,6 +182,7 @@
     $('who').innerText = '收货员：' + (me.name || '') + (me.warehouse_code ? '（' + me.warehouse_code + '）' : '');
     if (timer) clearInterval(timer);
     load();
+    loadStats();
     timer = setInterval(load, 5000);
   }
 
@@ -235,6 +255,14 @@
 
   $('btn-merge').onclick = () => openMerge();
 
+  document.querySelectorAll('[data-stats-range]').forEach(b => {
+    b.onclick = () => {
+      statsRange = b.dataset.statsRange;
+      document.querySelectorAll('[data-stats-range]').forEach(x => x.classList.toggle('active', x === b));
+      loadStats();
+    };
+  });
+
   function minutesSince(t) {
     if (!t) return 0;
     return Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 60000));
@@ -265,6 +293,51 @@
       }
       $('msg').innerText = '加载失败：' + (e.message || e);
     }
+  }
+
+  function statsRangeDates(range) {
+    const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const to = fmt(now);
+    if (range === 'week') {
+      const day = now.getDay() || 7;
+      const fromD = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (day - 1));
+      return { from: fmt(fromD), to };
+    }
+    if (range === 'month') {
+      return { from: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`, to };
+    }
+    return { from: to, to };
+  }
+
+  async function loadStats() {
+    if (!token) return;
+    const { from, to } = statsRangeDates(statsRange);
+    let statsRows = [];
+    try {
+      const { data, error } = await withTimeout(sb.rpc('receiver_received_stats', {
+        p_token: token,
+        p_from: from,
+        p_to: to
+      }), 10000);
+      if (error) throw error;
+      statsRows = data || [];
+    } catch (e) {
+      $('stats-self').innerText = '统计暂不可用';
+      $('stats-rank').innerHTML = '';
+      return;
+    }
+
+    const myId = me && me.receiver_id;
+    const mine = statsRows.find(r => String(r.receiver_id) === String(myId));
+    $('stats-self').innerText = mine
+      ? `本人：${mine.vehicles} 车 · ${mine.boxes} 箱`
+      : '本人：0 车 · 0 箱';
+    $('stats-rank').innerHTML = statsRows.slice(0, 10).map((r, i) => `
+      <div class="stats-row ${String(r.receiver_id) === String(myId) ? 'me' : ''}">
+        <span>${i + 1}. ${esc(r.receiver_name || '')}</span>
+        <span>${r.vehicles} 车 · ${r.boxes} 箱</span>
+      </div>`).join('') || '<div style="color:#94a3b8;font-size:13px;text-align:center;padding:6px;">暂无完成记录</div>';
   }
 
   function render() {
@@ -361,6 +434,7 @@
       const r = await rpcOne('receiver_finish', { p_token: token, p_code: code });
       if (!r || !r.ok) return alert((r && r.message) || '操作失败');
       await load();
+      loadStats();
       pushNext();
     } catch (e) {
       alert('操作失败：' + (e.message || e));
@@ -509,6 +583,7 @@
         mask.remove();
         alert(r.message);
         await load();
+        loadStats();
       } catch (e) {
         alert('合并收货失败：' + (e.message || e));
         btn.disabled = false;
