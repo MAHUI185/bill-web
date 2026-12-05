@@ -8,8 +8,8 @@ const SUPABASE_URL = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navig
   : 'https://gpjdzgakvqhnpykuqbfr.supabase.co'
 
 const app = document.getElementById('app')
-// DSP 业务已暂停：隐藏入库单/出库单的 DSP 类型；后续恢复业务时改为 true
-const ENABLE_DSP_TYPES = false
+// DSP 业务已恢复；如后续暂停可改为 false 隐藏入库/出库 DSP 类型
+const ENABLE_DSP_TYPES = true
 let currentUser = null
 let currentProfile = null
 let isAdmin = false
