@@ -2554,9 +2554,11 @@ async function renderQC(view) {
       const fileInfos = files.map((file, index) => {
         const ext = sanitizeFilePart(file.name.split('.').pop(), 'pdf')
         const customName = sanitizeFilePart(file.name.replace(/\.[^/.]+$/, ''), 'report')
+        const safeOriginalName = file.name.replace(/[\/\\:*?"<>|]/g, '')
+        const downloadName = `${targetCode}_${targetName}_${safeOriginalName}`
         const timestamp = Date.now()
         const finalFileName = `qc/${sanitizeFilePart(targetCode, 'vendor')}_${sanitizeFilePart(targetName, 'vendor')}_${customName}_${timestamp}_${index}.${ext}`
-        return { file, fileName: finalFileName, originalName: file.name }
+        return { file, fileName: finalFileName, originalName: file.name, downloadName }
       })
 
       // 1. 获取上传链接
@@ -2592,6 +2594,9 @@ async function renderQC(view) {
         await Promise.all(fileInfos.map(async (info, i) => {
           const uploadRes = await fetch(urls[i].uploadUrl, {
             method: 'PUT',
+            headers: {
+              'Content-Disposition': `attachment; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(info.downloadName)}`
+            },
             body: info.file
           })
           if (!uploadRes.ok) {
@@ -2628,12 +2633,10 @@ async function renderQC(view) {
 
       // 4. 写入新记录
       const dbRows = fileInfos.map((info, i) => {
-        const safeOriginalName = info.originalName.replace(/[\/\\:*?"<>|]/g, '')
-        const finalDisplayName = `${targetCode}_${targetName}_${safeOriginalName}`
         return {
           vendor_id: targetId,
           vendor_code: targetCode,
-          report_name: finalDisplayName,
+          report_name: info.downloadName,
           file_path: info.fileName,
           file_url: urls[i].fileUrl,
           file_size: info.file.size
