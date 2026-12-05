@@ -2498,6 +2498,17 @@ async function renderQC(view) {
     }
   }
 
+  // 上传文件名清洗：替换非法字符和空格，保留中文
+  function sanitizeFilePart(value, fallback) {
+    let s = String(value == null ? '' : value)
+    s = s.replace(/[+ #%&?/\\:*"<>|]/g, '_')
+    s = s.replace(/（/g, '_').replace(/）/g, '_')
+    s = s.replace(/[\u0000-\u001f\u007f]/g, '')
+    s = s.replace(/_+/g, '_').replace(/^_+|_+$/g, '')
+    s = s.slice(0, 80)
+    return s || fallback
+  }
+
   document.getElementById('btn-qc-upload').onclick = async () => {
     const msgEl = document.getElementById('qc-msg')
     const fileInput = document.getElementById('qc-file')
@@ -2541,14 +2552,10 @@ async function renderQC(view) {
       targetName = targetName.replace(/[\/\\:*?"<>|]/g, '')
 
       const fileInfos = files.map((file, index) => {
-        const ext = file.name.split('.').pop()
-        let customName = file.name.replace(/\.[^/.]+$/, "")
-          .replace(/[\/\\:*?"<>|]/g, '')
-          .replace(/ /g, '') 
-          .replace(/（/g, '_').replace(/）/g, '_') 
-        
+        const ext = sanitizeFilePart(file.name.split('.').pop(), 'pdf')
+        const customName = sanitizeFilePart(file.name.replace(/\.[^/.]+$/, ''), 'report')
         const timestamp = Date.now()
-        const finalFileName = `qc/${targetCode}_${targetName}_${customName}_${timestamp}_${index}.${ext}`
+        const finalFileName = `qc/${sanitizeFilePart(targetCode, 'vendor')}_${sanitizeFilePart(targetName, 'vendor')}_${customName}_${timestamp}_${index}.${ext}`
         return { file, fileName: finalFileName, originalName: file.name }
       })
 
@@ -2560,23 +2567,41 @@ async function renderQC(view) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
         body: JSON.stringify({ fileNames: fileInfos.map(f => f.fileName) })
+      }).catch(e => {
+        throw new Error('获取上传凭证失败：' + (e.message || e))
       })
       
       if (!res.ok) {
-        const errText = await res.text()
-        throw new Error('获取上传凭证失败: ' + errText)
+        const errText = await res.text().catch(() => '')
+        throw new Error(`获取上传凭证失败：HTTP ${res.status}${errText ? '：' + errText.slice(0, 200) : ''}`)
       }
-      const { urls } = await res.json()
+      let urls
+      try {
+        const data = await res.json()
+        urls = data.urls
+      } catch (e) {
+        throw new Error('获取上传凭证失败：返回内容无法解析')
+      }
+      if (!Array.isArray(urls) || urls.length < fileInfos.length) {
+        throw new Error('获取上传凭证失败：返回的上传地址不完整')
+      }
 
       // 2. 并行上传 R2
       msgEl.innerHTML = msg(`正在上传 ${files.length} 个文件到云存储...`, true)
-      await Promise.all(fileInfos.map(async (info, i) => {
-        const uploadRes = await fetch(urls[i].uploadUrl, {
-          method: 'PUT',
-          body: info.file
-        })
-        if (!uploadRes.ok) throw new Error(`文件 [${info.originalName}] 上传失败`)
-      }))
+      try {
+        await Promise.all(fileInfos.map(async (info, i) => {
+          const uploadRes = await fetch(urls[i].uploadUrl, {
+            method: 'PUT',
+            body: info.file
+          })
+          if (!uploadRes.ok) {
+            const t = await uploadRes.text().catch(() => '')
+            throw new Error(`文件 [${info.originalName}] HTTP ${uploadRes.status}${t ? '：' + t.slice(0, 200) : ''}`)
+          }
+        }))
+      } catch (e) {
+        throw new Error('云存储上传失败：' + (e.message || e))
+      }
 
       // 3. 覆盖逻辑
       msgEl.innerHTML = msg('正在清理该厂商今日的旧报告...', true)
@@ -2616,7 +2641,7 @@ async function renderQC(view) {
       })
 
       const { error: dbErr } = await supabase.from('qc_report').insert(dbRows)
-      if (dbErr) throw dbErr
+      if (dbErr) throw new Error('保存记录失败：' + dbErr.message)
 
       msgEl.innerHTML = msg('上传并覆盖成功', true)
       
