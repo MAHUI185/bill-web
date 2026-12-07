@@ -880,7 +880,13 @@ async function renderFill(view) {
     }
 
     const btnAddIn = document.getElementById('btn-add-in')
-    if (btnAddIn) btnAddIn.onclick = () => { inRows.push(newInRowForVendor(myVendorCode)); renderInTable(); renderPreview() }
+    if (btnAddIn) btnAddIn.onclick = () => {
+      const currentDate = (inRows.find(r => isInRowFilled(r) && r.arrival_date) || {}).arrival_date
+      const row = newInRowForVendor(myVendorCode)
+      if (currentDate) row.arrival_date = currentDate
+      inRows.push(row)
+      renderInTable(); renderPreview()
+    }
 
     const btnAddOut = document.getElementById('btn-add-out')
     if (btnAddOut) btnAddOut.onclick = () => { outRows.push(newOutRowForVendor(myVendorCode)); renderOutTable(); renderPreview() }
@@ -893,6 +899,7 @@ async function renderFill(view) {
       const lines = txt.split(/\r?\n/).filter(l => l.trim())
       const parsedMap = new Map()
       let errorMsgs = []
+      const existingInDate = (inRows.find(r => isInRowFilled(r) && r.arrival_date) || {}).arrival_date || addDays(todayBj(), 1)
       
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i]
@@ -929,6 +936,7 @@ async function renderFill(view) {
         else {
           const newRow = newInRowForVendor(myVendorCode)
           Object.assign(newRow, item)
+          newRow.arrival_date = existingInDate
           inRows.push(newRow)
           addedCount++
         }
@@ -1434,7 +1442,23 @@ async function renderFill(view) {
         return;
       }
 
-      const date = validIn[0]?.arrival_date;
+      // 页面停留过久或新增行会导致到仓日期不一致：非管理员统一校正为当天 T+1
+      if (!isAdminDelegate) {
+        const expected = addDays(todayBj(), 1)
+        const filledIn = inRows.filter(isInRowFilled)
+        if (filledIn.length && filledIn.some(r => r.arrival_date !== expected)) {
+          const ok = confirm(`页面到仓日期已过期，将统一更新为 ${expected}，是否继续提交？`)
+          if (!ok) return
+          filledIn.forEach(r => { r.arrival_date = expected })
+          validIn.forEach(r => { r.arrival_date = expected })
+          renderInTable()
+        }
+      }
+      const inboundDates = [...new Set(validIn.map(r => r.arrival_date).filter(Boolean))]
+      if (inboundDates.length > 1) {
+        return msgEl.innerHTML = msg('本单入库存在多个到仓日期，请按同一到仓日期分次提交', false)
+      }
+      const date = inboundDates[0] || validIn[0]?.arrival_date;
       if (!date) return msgEl.innerHTML = msg('请先填写到仓日期', false);
 
       const unchecked = await findUncheckedAppointments()
@@ -1755,7 +1779,7 @@ async function renderFill(view) {
         modal.innerHTML = `
           <div style="background:#fff;border-radius:12px;max-width:760px;width:100%;padding:22px;max-height:92vh;overflow:auto;">
             <h2 style="margin-bottom:6px;">选择到仓时间段 / 分车</h2>
-            <p style="color:#666;font-size:13px;margin-bottom:12px;">本次入库总计 <b style="color:#cf1322;">${total}</b> 箱；按车次拆分，合计必须等于总箱数。出库单不参与分车。</p>
+            <p style="color:#666;font-size:13px;margin-bottom:12px;">到仓日期 <b>${date}</b>；本次入库总计 <b style="color:#cf1322;">${total}</b> 箱；按车次拆分，合计必须等于总箱数。出库单不参与分车。</p>
             <div>${trucks.map((t, i) => `
               <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin-bottom:10px;">
                 <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
