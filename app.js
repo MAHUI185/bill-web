@@ -1058,92 +1058,244 @@ async function renderFill(view) {
     if (btnWalkin) btnWalkin.onclick = () => {
       const modal = document.createElement('div')
       modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
-      modal.innerHTML = `
-        <div style="background:#fff;border-radius:12px;max-width:520px;width:100%;padding:24px;">
-          <h2 style="margin-bottom:8px;">越库排队</h2>
-          <p style="font-size:13px;color:#666;margin-bottom:16px;">仅用于司机排队（越库），不会生成商品单据。</p>
-          <div class="row">
-            <div><label>仓库 *</label><select id="wk-wh">${myWhs.map(w => `<option value="${w}">${w}</option>`).join('')}</select></div>
-            <div><label>到仓日期 *</label>
-              <select id="wk-date">
-                ${[1, 2, 3].map(n => {
-                  const d = addDays(todayBj(), n)
-                  return `<option value="${d}">${d}（T+${n}）</option>`
-                }).join('')}
-              </select>
-            </div>
-          </div>
-          <div><label>时段 *</label><select id="wk-slot"><option value="">加载中...</option></select></div>
-          <div class="row">
-            <div><label>箱数 *</label><input id="wk-boxes" type="number" min="1" value="1" /></div>
-            <div><label>司机姓名 *</label><input id="wk-driver" /></div>
-          </div>
-          <div><label>司机手机号 *</label><input id="wk-phone" /></div>
-          <div id="wk-msg" style="margin-top:8px;"></div>
-          <div style="text-align:right;margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
-            <button class="secondary" id="wk-cancel">取消</button>
-            <button id="wk-submit">提交预约</button>
-          </div>
-        </div>`
       document.body.appendChild(modal)
-      const close = () => modal.remove()
-      modal.querySelector('#wk-cancel').onclick = close
 
-      async function loadSlots() {
-        const wh = modal.querySelector('#wk-wh').value
-        const d = modal.querySelector('#wk-date').value
-        const sel = modal.querySelector('#wk-slot')
-        if (!wh || !d) { sel.innerHTML = '<option value="">请选择仓库和日期</option>'; return }
-        sel.innerHTML = '<option value="">加载中...</option>'
-        const { data, error } = await supabase.rpc('get_available_slots', { p_warehouse: wh, p_date: d, p_kind: 'walkin' })
-        if (error) { sel.innerHTML = '<option value="">时段加载失败</option>'; return }
-        sel.innerHTML = (data || []).map(s => `<option value="${s.slot_name}" ${Number(s.remaining_boxes) <= 0 ? 'disabled' : ''}>${s.slot_name}（余 ${s.remaining_boxes} 箱）</option>`).join('') || '<option value="">该日期无可预约时段（仅限 12:00 前）</option>'
+      let currentWh = myWhs[0]
+      let currentDate = addDays(todayBj(), 1)
+      let slots = []
+      let existingMap = {}
+      let trucks = []
+
+      function totalBoxes() {
+        return trucks.reduce((s, t) => s + (Number(t.boxes) || 0), 0)
       }
-      modal.querySelector('#wk-wh').onchange = loadSlots
-      modal.querySelector('#wk-date').onchange = loadSlots
-      loadSlots()
+      function slotOptions(selected) {
+        return slots.map(s => `<option value="${s.slot_name}" ${s.slot_name === selected ? 'selected' : ''}>${s.slot_name}（余 ${s.remaining_boxes} 箱）</option>`).join('')
+      }
 
-      modal.querySelector('#wk-submit').onclick = async () => {
-        const msgEl2 = modal.querySelector('#wk-msg')
-        const wh = modal.querySelector('#wk-wh').value
-        const date = modal.querySelector('#wk-date').value
-        const slot = modal.querySelector('#wk-slot').value
-        const boxes = Number(modal.querySelector('#wk-boxes').value)
-        const name = modal.querySelector('#wk-driver').value.trim()
-        const phone = modal.querySelector('#wk-phone').value.trim()
-        if (!slot) return msgEl2.innerHTML = msg('请选择时段', false)
-        if (!boxes || boxes <= 0) return msgEl2.innerHTML = msg('箱数必须大于 0', false)
-        if (!name || !phone) return msgEl2.innerHTML = msg('请填写司机姓名和手机号', false)
-
-        const unchecked = await findUncheckedAppointments()
-        if (unchecked.length) return msgEl2.innerHTML = msg(uncheckedText(unchecked), false)
-
-        msgEl2.innerHTML = msg('提交中...', true)
-        const { data, error } = await supabase.rpc('create_walkin_appointment', {
-          p_vendor_code: myVendorCode,
-          p_warehouse: wh,
-          p_date: date,
-          p_slot: slot,
-          p_boxes: boxes,
-          p_driver_name: name,
-          p_driver_phone: phone
+      async function loadAll() {
+        slots = []
+        existingMap = {}
+        const { data: slotData, error: sErr } = await supabase.rpc('get_available_slots', {
+          p_warehouse: currentWh, p_date: currentDate, p_kind: 'walkin'
         })
-        if (error) return msgEl2.innerHTML = msg('提交失败：' + error.message, false)
-        const r = Array.isArray(data) ? data[0] : data
-        if (!r || !r.ok) return msgEl2.innerHTML = msg((r && r.message) || '提交失败', false)
+        if (!sErr) slots = slotData || []
 
-        const code = r.code
-        const qrUrl = `https://bill.mahui.pw/track.html?code=${code}&v=20261123`
-        const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrUrl)}`
-        modal.querySelector('div').innerHTML = `
-          <h2 style="margin-bottom:12px;">✅ 越库排队成功</h2>
-          <p style="font-size:14px;color:#666;">${date} ${slot} · ${boxes} 箱</p>
-          <div style="font-size:28px;font-weight:bold;color:#1677ff;margin:12px 0;">${code}</div>
-          <img src="${qrImg}" style="width:200px;height:200px;margin:0 auto;display:block;" />
-          <p style="font-size:12px;color:#888;margin-top:12px;">司机排队使用</p>
-          <button class="secondary" style="width:100%;margin-top:16px;" id="wk-done">知道了</button>`
-        modal.querySelector('#wk-done').onclick = close
+        const { data: exRows } = await supabase.from('bill_order')
+          .select('appointment_code, truck_seq, arrival_time_slot, driver_name, driver_phone, queue_status')
+          .eq('vendor_code', myVendorCode)
+          .eq('warehouse_code', currentWh)
+          .eq('arrival_date', currentDate)
+          .eq('bill_type', '无单预约')
+          .not('appointment_code', 'is', null)
+          .order('created_at', { ascending: true })
+
+        const seqs = []
+        ;(exRows || []).forEach(r => {
+          const seq = Number(r.truck_seq) || 1
+          if (!existingMap[seq]) { existingMap[seq] = r; seqs.push(seq) }
+        })
+
+        const defaultSeq = seqs.length ? Math.min(...seqs) : 1
+        const ex = existingMap[defaultSeq]
+        trucks = [{
+          seq: defaultSeq,
+          existing: !!ex,
+          driver: ex ? (ex.driver_name || '') : '',
+          phone: ex ? (ex.driver_phone || '') : '',
+          slot: ex ? (ex.arrival_time_slot || '') : (slots[0] ? slots[0].slot_name : ''),
+          boxes: 1
+        }]
       }
+
+      function render() {
+        modal.innerHTML = `
+          <div style="background:#fff;border-radius:12px;max-width:760px;width:100%;padding:22px;max-height:92vh;overflow:auto;">
+            <h2 style="margin-bottom:8px;">越库排队</h2>
+            <p style="font-size:13px;color:#666;margin-bottom:14px;">仅用于司机排队，不会生成商品单据；按车次拆分，每车一个预约码。</p>
+            <div class="row">
+              <div><label>仓库 *</label><select id="wk-wh">${myWhs.map(w => `<option value="${w}" ${w === currentWh ? 'selected' : ''}>${w}</option>`).join('')}</select></div>
+              <div><label>到仓日期 *</label><select id="wk-date">${[1, 2, 3].map(n => {
+                const d = addDays(todayBj(), n)
+                return `<option value="${d}" ${d === currentDate ? 'selected' : ''}>${d}（T+${n}）</option>`
+              }).join('')}</select></div>
+            </div>
+            <div style="margin-top:12px;">${trucks.map((t, i) => `
+              <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin-bottom:10px;">
+                <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                  <label style="font-size:13px;color:#666;">车次</label>
+                  <select data-truck="${i}" data-f="seq" style="width:150px;margin:0;padding:6px;">
+                    ${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}" ${Number(t.seq) === n ? 'selected' : ''}>第 ${n} 车${existingMap[n] ? '（已有）' : ''}</option>`).join('')}
+                  </select>
+                  <button class="small danger" data-remove-truck="${i}" ${trucks.length <= 1 ? 'style="display:none;"' : ''}>删除</button>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input data-truck="${i}" data-f="driver" value="${t.driver || ''}" placeholder="司机姓名 *" ${t.existing ? 'readonly style="flex:1;min-width:140px;background:#f5f5f5;"' : 'style="flex:1;min-width:140px;"'} />
+                  <input data-truck="${i}" data-f="phone" value="${t.phone || ''}" placeholder="司机手机号 *" ${t.existing ? 'readonly style="flex:1;min-width:140px;background:#f5f5f5;"' : 'style="flex:1;min-width:140px;"'} />
+                  <input type="number" min="1" data-truck="${i}" data-f="boxes" value="${t.boxes || ''}" placeholder="本车箱数 *" style="flex:0 0 110px;" />
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+                  <label style="font-size:13px;color:#666;">时段</label>
+                  ${t.existing
+                    ? `<input value="${t.slot}" readonly style="flex:1;background:#f5f5f5;" />`
+                    : `<select data-truck="${i}" data-f="slot" style="flex:1;margin:0;padding:6px;">${slotOptions(t.slot)}</select>`}
+                </div>
+                ${t.existing ? `<div style="font-size:12px;color:#d46b08;margin-top:6px;">已有越库码 ${existingMap[t.seq].appointment_code}，本次 ${t.boxes || 0} 箱并入该码</div>` : ''}
+              </div>`).join('')}
+            </div>
+            <button class="secondary small" id="wk-add">+ 添加车辆</button>
+            <div id="wk-total" style="margin-top:10px;font-size:13px;color:#1677ff;">合计 ${totalBoxes()} 箱</div>
+            <div id="wk-msg" style="margin-top:8px;"></div>
+            <div style="text-align:right;margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
+              <button class="secondary" id="wk-cancel">取消</button>
+              <button id="wk-submit">提交预约</button>
+            </div>
+          </div>`
+
+        modal.querySelector('#wk-cancel').onclick = () => modal.remove()
+        modal.querySelector('#wk-wh').onchange = async (e) => {
+          currentWh = e.target.value
+          await loadAll()
+          render()
+        }
+        modal.querySelector('#wk-date').onchange = async (e) => {
+          currentDate = e.target.value
+          await loadAll()
+          render()
+        }
+        modal.querySelector('#wk-add').onclick = () => {
+          const used = new Set(trucks.map(t => Number(t.seq)))
+          let seq = 1
+          while (used.has(seq) && seq <= 9) seq++
+          if (seq > 9) return alert('最多 9 辆车')
+          const ex = existingMap[seq]
+          trucks.push({
+            seq,
+            existing: !!ex,
+            driver: ex ? (ex.driver_name || '') : '',
+            phone: ex ? (ex.driver_phone || '') : '',
+            slot: ex ? (ex.arrival_time_slot || '') : (slots[0] ? slots[0].slot_name : ''),
+            boxes: 1
+          })
+          render()
+        }
+        modal.querySelectorAll('[data-remove-truck]').forEach(b => {
+          b.onclick = () => {
+            if (trucks.length <= 1) return
+            trucks.splice(Number(b.dataset.removeTruck), 1)
+            render()
+          }
+        })
+        modal.querySelectorAll('select, input').forEach(el => {
+          el.onchange = el.oninput = () => {
+            const i = Number(el.dataset.truck)
+            const f = el.dataset.f
+            const t = trucks[i]
+            if (!t) return
+            if (f === 'seq') {
+              const seq = Number(el.value) || 1
+              t.seq = seq
+              const ex = existingMap[seq]
+              if (ex) {
+                t.existing = true
+                t.driver = ex.driver_name || ''
+                t.phone = ex.driver_phone || ''
+                t.slot = ex.arrival_time_slot || ''
+              } else {
+                t.existing = false
+                t.driver = ''
+                t.phone = ''
+                t.slot = (slots[0] && slots[0].slot_name) || ''
+              }
+              render()
+              return
+            }
+            if (f === 'boxes') {
+              t.boxes = Number(el.value) || 0
+              const el2 = modal.querySelector('#wk-total')
+              if (el2) el2.innerText = `合计 ${totalBoxes()} 箱`
+              return
+            }
+            t[f] = el.value
+          }
+        })
+
+        modal.querySelector('#wk-submit').onclick = async () => {
+          const m = modal.querySelector('#wk-msg')
+          if (trucks.some(t => !t.driver || !t.phone || !t.slot || !t.boxes || Number(t.boxes) <= 0)) {
+            m.innerHTML = msg('请完整填写每辆车的司机、手机号、时段和箱数', false); return
+          }
+          const seqs = trucks.map(t => Number(t.seq))
+          if (new Set(seqs).size !== seqs.length) { m.innerHTML = msg('车次不能重复', false); return }
+          const phones = trucks.map(t => String(t.phone).trim())
+          if (new Set(phones).size !== phones.length) { m.innerHTML = msg('同一司机不能开两辆车，请使用不同手机号', false); return }
+          for (const t of trucks) {
+            for (const [seq, ex] of Object.entries(existingMap)) {
+              if (Number(seq) !== Number(t.seq) && String(ex.driver_phone || '').trim() === String(t.phone).trim()) {
+                m.innerHTML = msg(`手机号 ${t.phone} 已被第 ${seq} 车使用`, false); return
+              }
+            }
+          }
+
+          const unchecked = await findUncheckedAppointments()
+          if (unchecked.length) return m.innerHTML = msg(uncheckedText(unchecked), false)
+
+          const btn = modal.querySelector('#wk-submit')
+          btn.disabled = true
+          btn.innerText = '提交中...'
+          m.innerHTML = msg('提交中...', true)
+
+          const results = []
+          for (const t of trucks) {
+            const { data, error } = await supabase.rpc('create_walkin_truck', {
+              p_vendor_code: myVendorCode,
+              p_warehouse: currentWh,
+              p_date: currentDate,
+              p_slot: t.slot,
+              p_boxes: Number(t.boxes),
+              p_driver_name: t.driver,
+              p_driver_phone: t.phone,
+              p_truck_seq: Number(t.seq)
+            })
+            if (error) {
+              m.innerHTML = msg('提交失败：' + error.message, false)
+              btn.disabled = false
+              btn.innerText = '提交预约'
+              return
+            }
+            const r = Array.isArray(data) ? data[0] : data
+            if (!r || !r.ok) {
+              m.innerHTML = msg((r && r.message) || '提交失败', false)
+              btn.disabled = false
+              btn.innerText = '提交预约'
+              return
+            }
+            results.push({ seq: t.seq, code: r.code })
+          }
+
+          modal.remove()
+          showWalkinCodes(results)
+        }
+      }
+
+      function showWalkinCodes(results) {
+        const box = document.createElement('div')
+        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
+        box.innerHTML = `<div style="background:#fff;border-radius:12px;padding:22px;max-width:520px;width:100%;max-height:90vh;overflow:auto;">
+          <h2 style="margin-bottom:10px;">✅ 越库排队成功</h2>
+          <p style="font-size:13px;color:#666;margin-bottom:12px;">请让对应司机扫描自己车次的二维码</p>
+          ${results.map(r => `
+            <div style="text-align:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+              <div style="font-size:13px;color:#666;">第 ${r.seq} 车</div>
+              <div style="font-size:22px;font-weight:bold;color:#1677ff;margin:4px 0;">${r.code}</div>
+              <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent('https://bill.mahui.pw/track.html?code=' + r.code + '&v=20261123')}" style="width:150px;height:150px;" />
+            </div>`).join('')}
+          <button class="secondary" style="width:100%;" onclick="this.closest('div').parentElement.remove()">关闭</button>
+        </div>`
+        document.body.appendChild(box)
+      }
+
+      loadAll().then(render)
     }
 
     // 未签到拦截：按厂商或物流商判断，只要存在到仓日早于今天的待签到预约就拦截
@@ -1296,6 +1448,11 @@ async function renderFill(view) {
 
       const unchecked = await findUncheckedAppointments()
       if (unchecked.length) return msgEl.innerHTML = msg(uncheckedText(unchecked), false)
+
+      if (!isLogistics) {
+        await openInboundTruckModal(date, validIn, validOut, msgEl)
+        return
+      }
 
       // ★ 厂商自送：同一厂商 + 同一到仓日 + 同一仓库复用预约码
       // 物流商不在这里复用，选完时段后按“同一司机”合并；
@@ -1519,6 +1676,313 @@ async function renderFill(view) {
         setTimeout(() => render(), 1000)
       }
     }
+
+    async function openInboundTruckModal(date, validIn, validOut, outerMsgEl) {
+      let vendorAuthId = currentUser.id
+      if (isAdminDelegate) {
+        const { data: vp } = await supabase.from('vendor_profile').select('id').eq('vendor_code', myVendorCode).maybeSingle()
+        if (vp) vendorAuthId = vp.id
+      }
+
+      const { data: existRows } = await supabase.from('bill_order')
+        .select('appointment_code, truck_seq, arrival_time_slot, driver_name, driver_phone, queue_status, check_in_time, assigned_dock, call_time, vehicle_key')
+        .eq('vendor_id', vendorAuthId)
+        .eq('warehouse_code', myWhs[0])
+        .eq('arrival_date', date)
+        .neq('bill_type', '无单预约')
+        .not('appointment_code', 'is', null)
+        .order('created_at', { ascending: true })
+
+      const existingMap = {}
+      ;(existRows || []).forEach(r => {
+        const seq = Number(r.truck_seq) || 1
+        if (r.queue_status === 'done') return
+        if (!existingMap[seq]) existingMap[seq] = r
+      })
+
+      const { data: slots, error: slotErr } = await supabase.rpc('get_available_slots', {
+        p_warehouse: myWhs[0], p_date: date, p_kind: 'inbound'
+      })
+      if (slotErr || !slots || !slots.length) {
+        outerMsgEl.innerHTML = msg('该日期无可预约时段（入库单仅限 12:00 之后），或加载失败。', false)
+        return
+      }
+
+      const total = validIn.reduce((s, r) => s + (Number(r.quantity) || 0), 0)
+      const existingSeqs = Object.keys(existingMap).map(Number).sort((a, b) => a - b)
+      let nextNew = 1
+      while (existingSeqs.includes(nextNew) && nextNew <= 9) nextNew++
+      const defaultSeq = existingSeqs.length ? existingSeqs[0] : nextNew
+      const firstEx = existingMap[defaultSeq]
+      const trucks = [{
+        seq: defaultSeq,
+        existing: !!firstEx,
+        driver: firstEx ? (firstEx.driver_name || '') : '',
+        phone: firstEx ? (firstEx.driver_phone || '') : '',
+        slot: firstEx ? (firstEx.arrival_time_slot || '') : (slots[0] ? slots[0].slot_name : ''),
+        boxes: total
+      }]
+
+      const modal = document.createElement('div')
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
+      document.body.appendChild(modal)
+
+      function calcTruckQty(specStr, boxQty) {
+        if (!boxQty) return 0
+        if (!specStr) return Number(boxQty)
+        const m = Number(String(specStr).split('*').pop())
+        return isNaN(m) || m === 0 ? Number(boxQty) : Number(boxQty) * m
+      }
+      function newCode() {
+        const ds = date.replace(/-/g, '').slice(4)
+        return 'YD' + ds + Math.random().toString(36).substring(2, 6).toUpperCase()
+      }
+      function slotOptions(selected) {
+        return slots.map(s => `<option value="${s.slot_name}" ${s.slot_name === selected ? 'selected' : ''}>${s.slot_name}（余 ${s.remaining_boxes} 箱）</option>`).join('')
+      }
+      function splitRows(ts) {
+        const groups = ts.map(t => ({ truck: t, rows: [] }))
+        let ri = 0
+        let left = Number(validIn[0]?.quantity) || 0
+        for (const g of groups) {
+          let need = Number(g.truck.boxes) || 0
+          while (need > 0) {
+            if (ri >= validIn.length) return null
+            if (left <= 0) { ri++; left = Number(validIn[ri]?.quantity) || 0; continue }
+            const take = Math.min(need, left)
+            g.rows.push({ ...validIn[ri], quantity: take })
+            need -= take
+            left -= take
+          }
+        }
+        if (left > 0 || ri < validIn.length - 1) return null
+        return groups
+      }
+
+      function renderTruckModal() {
+        const assigned = trucks.reduce((s, t) => s + (Number(t.boxes) || 0), 0)
+        modal.innerHTML = `
+          <div style="background:#fff;border-radius:12px;max-width:760px;width:100%;padding:22px;max-height:92vh;overflow:auto;">
+            <h2 style="margin-bottom:6px;">选择到仓时间段 / 分车</h2>
+            <p style="color:#666;font-size:13px;margin-bottom:12px;">本次入库总计 <b style="color:#cf1322;">${total}</b> 箱；按车次拆分，合计必须等于总箱数。出库单不参与分车。</p>
+            <div>${trucks.map((t, i) => `
+              <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin-bottom:10px;">
+                <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                  <label style="font-size:13px;color:#666;">车次</label>
+                  <select data-truck="${i}" data-f="seq" style="width:150px;margin:0;padding:6px;">
+                    ${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}" ${Number(t.seq) === n ? 'selected' : ''}>第 ${n} 车${existingMap[n] ? '（已有）' : ''}</option>`).join('')}
+                  </select>
+                  <button class="small danger" data-remove-truck="${i}" ${trucks.length <= 1 ? 'style="display:none;"' : ''}>删除</button>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input data-truck="${i}" data-f="driver" value="${t.driver || ''}" placeholder="司机姓名 *" ${t.existing ? 'readonly style="flex:1;min-width:140px;background:#f5f5f5;"' : 'style="flex:1;min-width:140px;"'} />
+                  <input data-truck="${i}" data-f="phone" value="${t.phone || ''}" placeholder="司机手机号 *" ${t.existing ? 'readonly style="flex:1;min-width:140px;background:#f5f5f5;"' : 'style="flex:1;min-width:140px;"'} />
+                  <input type="number" min="1" data-truck="${i}" data-f="boxes" value="${t.boxes || ''}" placeholder="本车箱数 *" style="flex:0 0 110px;" />
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+                  <label style="font-size:13px;color:#666;">时段</label>
+                  ${t.existing
+                    ? `<input value="${t.slot}" readonly style="flex:1;background:#f5f5f5;" />`
+                    : `<select data-truck="${i}" data-f="slot" style="flex:1;margin:0;padding:6px;">${slotOptions(t.slot)}</select>`}
+                </div>
+                ${t.existing ? `<div style="font-size:12px;color:#d46b08;margin-top:6px;">已有预约 ${existingMap[t.seq].appointment_code}，本次 ${t.boxes || 0} 箱并入该码</div>` : ''}
+              </div>`).join('')}
+            </div>
+            <button class="secondary small" id="btn-add-truck">+ 添加车辆</button>
+            <div id="truck-assigned" style="margin-top:10px;font-size:13px;color:${assigned === total ? '#389e0d' : '#cf1322'};">已分配 ${assigned} / ${total} 箱</div>
+            <div id="truck-msg" style="margin-top:8px;"></div>
+            <div style="text-align:right;margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
+              <button class="secondary" id="btn-truck-cancel">取消</button>
+              <button id="btn-truck-submit">提交预约</button>
+            </div>
+          </div>`
+
+        modal.querySelector('#btn-truck-cancel').onclick = () => modal.remove()
+        modal.querySelector('#btn-add-truck').onclick = () => {
+          const used = new Set(trucks.map(t => Number(t.seq)))
+          let seq = 1
+          while (used.has(seq) && seq <= 9) seq++
+          if (seq > 9) return alert('最多 9 辆车')
+          const ex = existingMap[seq]
+          trucks.push({
+            seq, existing: !!ex,
+            driver: ex ? (ex.driver_name || '') : '',
+            phone: ex ? (ex.driver_phone || '') : '',
+            slot: ex ? (ex.arrival_time_slot || '') : (slots[0] ? slots[0].slot_name : ''),
+            boxes: 0
+          })
+          renderTruckModal()
+        }
+        modal.querySelectorAll('[data-remove-truck]').forEach(b => {
+          b.onclick = () => {
+            if (trucks.length <= 1) return
+            trucks.splice(Number(b.dataset.removeTruck), 1)
+            renderTruckModal()
+          }
+        })
+        modal.querySelectorAll('select, input').forEach(el => {
+          el.onchange = el.oninput = () => {
+            const i = Number(el.dataset.truck)
+            const f = el.dataset.f
+            const t = trucks[i]
+            if (!t) return
+            if (f === 'seq') {
+              const seq = Number(el.value) || 1
+              t.seq = seq
+              const ex = existingMap[seq]
+              if (ex) {
+                t.existing = true
+                t.driver = ex.driver_name || ''
+                t.phone = ex.driver_phone || ''
+                t.slot = ex.arrival_time_slot || ''
+              } else {
+                t.existing = false
+                t.driver = ''
+                t.phone = ''
+                t.slot = (slots[0] && slots[0].slot_name) || ''
+              }
+              renderTruckModal()
+              return
+            }
+            if (f === 'boxes') {
+              t.boxes = Number(el.value) || 0
+              const assigned2 = trucks.reduce((s, x) => s + (Number(x.boxes) || 0), 0)
+              const el2 = modal.querySelector('#truck-assigned')
+              if (el2) {
+                el2.innerText = `已分配 ${assigned2} / ${total} 箱`
+                el2.style.color = assigned2 === total ? '#389e0d' : '#cf1322'
+              }
+              return
+            }
+            t[f] = el.value
+          }
+        })
+
+        modal.querySelector('#btn-truck-submit').onclick = async () => {
+          const m = modal.querySelector('#truck-msg')
+          if (trucks.some(t => !t.driver || !t.phone || !t.slot || !t.boxes || Number(t.boxes) <= 0)) {
+            m.innerHTML = msg('请完整填写每辆车的司机、手机号、时段和箱数', false); return
+          }
+          const seqs = trucks.map(t => Number(t.seq))
+          if (new Set(seqs).size !== seqs.length) { m.innerHTML = msg('车次不能重复', false); return }
+          const phones = trucks.map(t => String(t.phone).trim())
+          if (new Set(phones).size !== phones.length) { m.innerHTML = msg('同一司机不能开两辆车，请使用不同手机号', false); return }
+          for (const t of trucks) {
+            for (const [seq, ex] of Object.entries(existingMap)) {
+              if (Number(seq) !== Number(t.seq) && String(ex.driver_phone || '').trim() === String(t.phone).trim()) {
+                m.innerHTML = msg(`手机号 ${t.phone} 已被第 ${seq} 车使用`, false); return
+              }
+            }
+          }
+          const assigned = trucks.reduce((s, t) => s + (Number(t.boxes) || 0), 0)
+          if (assigned !== total) { m.innerHTML = msg(`分车合计 ${assigned} 箱，必须等于总箱数 ${total} 箱`, false); return }
+
+          const groups = splitRows(trucks)
+          if (!groups) { m.innerHTML = msg('货量拆分失败，请检查各车箱数', false); return }
+
+          const slotBoxes = {}
+          trucks.forEach(t => {
+            const slot = t.existing ? existingMap[t.seq].arrival_time_slot : t.slot
+            slotBoxes[slot] = (slotBoxes[slot] || 0) + Number(t.boxes)
+          })
+          for (const [slot, boxes] of Object.entries(slotBoxes)) {
+            const { error } = await supabase.rpc('check_and_book_capacity', {
+              p_warehouse: myWhs[0], p_date: date, p_slot: slot, p_boxes: boxes
+            })
+            if (error) { m.innerHTML = msg('提交失败：' + error.message, false); return }
+          }
+
+          const payloads = []
+          const results = []
+          for (let gi = 0; gi < trucks.length; gi++) {
+            const t = trucks[gi]
+            const ex = t.existing ? existingMap[t.seq] : null
+            const slot = ex ? ex.arrival_time_slot : t.slot
+            const driver = ex ? ex.driver_name : t.driver
+            const phone = ex ? ex.driver_phone : t.phone
+            const code = ex ? ex.appointment_code : newCode()
+            results.push({ seq: t.seq, code })
+            for (const r of groups[gi].rows) {
+              payloads.push({
+                vendor_id: vendorAuthId, warehouse_code: myWhs[0],
+                bill_type: r.bill_type, source_no: r.source_no || null,
+                vendor_code: r.vendor_code, owner_code: r.owner_code,
+                location_code: r.location_code, logistics_mode: getModeByType(r.bill_type),
+                product_code: r.product_code, spec: r.spec, quantity: calcTruckQty(r.spec, r.quantity),
+                price: 1, arrival_date: r.arrival_date || null, effective_date: addOneDay(r.arrival_date),
+                whole_process: 'NO',
+                product_name: r.product_name || '', product_remark: r.product_name || r.product_code || '无',
+                submitter_type: isAdmin ? 'admin' : 'vendor',
+                logistics_code: null,
+                arrival_time_slot: slot,
+                box_qty: Number(r.quantity),
+                driver_name: driver,
+                driver_phone: phone,
+                appointment_code: code,
+                truck_seq: Number(t.seq),
+                vehicle_key: ex ? ex.vehicle_key : null,
+                queue_status: ex && ex.queue_status ? ex.queue_status : 'pending',
+                check_in_time: ex && ex.queue_status !== 'done' ? ex.check_in_time : null,
+                assigned_dock: ex && ex.queue_status !== 'done' ? ex.assigned_dock : null,
+                call_time: ex && ex.queue_status !== 'done' ? ex.call_time : null
+              })
+            }
+          }
+
+          for (const r of validOut) {
+            payloads.push({
+              vendor_id: vendorAuthId, warehouse_code: myWhs[0],
+              bill_type: r.bill_type, source_no: r.source_no || null, inbound_order_no: r.source_no || null,
+              owner_code: r.owner_code, store_code: r.store_code,
+              location_code: r.location_code, logistics_mode: getModeByType(r.bill_type),
+              pick_date: r.pick_date || null, effective_date: addOneDay(r.pick_date),
+              product_code: r.product_code, spec: r.spec, quantity: calcTruckQty(r.spec, r.quantity),
+              price: 1,
+              product_name: r.product_name || '', product_remark: r.product_name || r.product_code || '无',
+              submitter_type: isAdmin ? 'admin' : 'vendor', vendor_code: myVendorCode,
+              box_qty: Number(r.quantity), truck_seq: null, appointment_code: null
+            })
+          }
+
+          const btn = modal.querySelector('#btn-truck-submit')
+          btn.disabled = true
+          btn.innerText = '提交中...'
+          const { error: insErr } = await supabase.from('bill_order').insert(payloads)
+          if (insErr) {
+            m.innerHTML = msg(translateError(insErr.message), false)
+            btn.disabled = false
+            btn.innerText = '提交预约'
+            return
+          }
+
+          modal.remove()
+          showTruckCodes(results)
+          inRows = [newInRowForVendor(myVendorCode)]
+          outRows = [newOutRowForVendor(myVendorCode)]
+          setTimeout(() => render(), 1200)
+        }
+      }
+
+      function showTruckCodes(results) {
+        const box = document.createElement('div')
+        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
+        box.innerHTML = `<div style="background:#fff;border-radius:12px;padding:22px;max-width:520px;width:100%;max-height:90vh;overflow:auto;">
+          <h2 style="margin-bottom:10px;">✅ 预约成功</h2>
+          <p style="font-size:13px;color:#666;margin-bottom:12px;">请让对应司机扫描自己车次的二维码</p>
+          ${results.map(r => `
+            <div style="text-align:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+              <div style="font-size:13px;color:#666;">第 ${r.seq} 车</div>
+              <div style="font-size:22px;font-weight:bold;color:#1677ff;margin:4px 0;">${r.code}</div>
+              <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent('https://bill.mahui.pw/track.html?code=' + r.code + '&v=20261123')}" style="width:150px;height:150px;" />
+            </div>`).join('')}
+          <button class="secondary" style="width:100%;" onclick="this.closest('div').parentElement.remove()">关闭</button>
+        </div>`
+        document.body.appendChild(box)
+      }
+
+      renderTruckModal()
+    }
+
   }
 
   function renderInTable() {
@@ -2156,7 +2620,7 @@ async function renderCheckin(view) {
     body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#999;">加载中...</td></tr>'
 
     let q = supabase.from('bill_order')
-      .select('appointment_code, vehicle_key, vendor_name, warehouse_code, arrival_date, arrival_time_slot, box_qty, driver_name, driver_phone, queue_status, bill_type, created_at')
+      .select('appointment_code, vehicle_key, truck_seq, vendor_name, warehouse_code, arrival_date, arrival_time_slot, box_qty, driver_name, driver_phone, queue_status, bill_type, created_at')
       .not('appointment_code', 'is', null)
       .order('created_at', { ascending: false })
       .limit(2000)
@@ -2186,6 +2650,7 @@ async function renderCheckin(view) {
       if (!cg) {
         cg = {
           code, vehicleKey: r.vehicle_key || ('AP|' + code),
+          truckSeq: Number(r.truck_seq) || 1,
           vendors: new Set(), warehouse: r.warehouse_code || '',
           date: r.arrival_date || '', slot: r.arrival_time_slot || '',
           boxes: 0, driver: r.driver_name || '', phone: r.driver_phone || '',
@@ -2259,7 +2724,7 @@ async function renderCheckin(view) {
       const del = g.codes.find(c => c.noOrder && c.status === 'pending')
 
       return `<tr>
-        <td><b style="font-size:15px;color:#1677ff;">${first}</b>${multi ? `<br><span style="font-size:12px;color:#1677ff;">同车 ${codes.length} 个码</span>` : ''}${allWalkin ? '<br><span style="font-size:12px;color:#d46b08;">越库排队</span>' : (someWalkin ? '<br><span style="font-size:12px;color:#d46b08;">含越库</span>' : '')}</td>
+        <td><b style="font-size:15px;color:#1677ff;">${first}</b>${multi ? `<br><span style="font-size:12px;color:#1677ff;">同车 ${codes.length} 个码</span>` : ''}${g.codes[0].truckSeq > 1 ? `<br><span style="font-size:12px;color:#389e0d;">第 ${g.codes[0].truckSeq} 车</span>` : ''}${allWalkin ? '<br><span style="font-size:12px;color:#d46b08;">越库排队</span>' : (someWalkin ? '<br><span style="font-size:12px;color:#d46b08;">含越库</span>' : '')}</td>
         <td>${Array.from(g.vendors).join('、') || '-'}</td>
         <td>${g.warehouse}</td>
         <td>${g.date}<br><span style="font-size:12px;color:#666;">${slot}</span></td>
