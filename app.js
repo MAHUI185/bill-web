@@ -1227,15 +1227,6 @@ async function renderFill(view) {
           }
           const seqs = trucks.map(t => Number(t.seq))
           if (new Set(seqs).size !== seqs.length) { m.innerHTML = msg('车次不能重复', false); return }
-          const phones = trucks.map(t => String(t.phone).trim())
-          if (new Set(phones).size !== phones.length) { m.innerHTML = msg('同一司机不能开两辆车，请使用不同手机号', false); return }
-          for (const t of trucks) {
-            for (const [seq, ex] of Object.entries(existingMap)) {
-              if (Number(seq) !== Number(t.seq) && String(ex.driver_phone || '').trim() === String(t.phone).trim()) {
-                m.innerHTML = msg(`手机号 ${t.phone} 已被第 ${seq} 车使用`, false); return
-              }
-            }
-          }
 
           const unchecked = await findUncheckedAppointments()
           if (unchecked.length) return m.innerHTML = msg(uncheckedText(unchecked), false)
@@ -1865,15 +1856,6 @@ async function renderFill(view) {
           }
           const seqs = trucks.map(t => Number(t.seq))
           if (new Set(seqs).size !== seqs.length) { m.innerHTML = msg('车次不能重复', false); return }
-          const phones = trucks.map(t => String(t.phone).trim())
-          if (new Set(phones).size !== phones.length) { m.innerHTML = msg('同一司机不能开两辆车，请使用不同手机号', false); return }
-          for (const t of trucks) {
-            for (const [seq, ex] of Object.entries(existingMap)) {
-              if (Number(seq) !== Number(t.seq) && String(ex.driver_phone || '').trim() === String(t.phone).trim()) {
-                m.innerHTML = msg(`手机号 ${t.phone} 已被第 ${seq} 车使用`, false); return
-              }
-            }
-          }
           const assigned = trucks.reduce((s, t) => s + (Number(t.boxes) || 0), 0)
           if (assigned !== total) { m.innerHTML = msg(`分车合计 ${assigned} 箱，必须等于总箱数 ${total} 箱`, false); return }
 
