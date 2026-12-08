@@ -1465,10 +1465,8 @@ async function renderFill(view) {
       const unchecked = await findUncheckedAppointments()
       if (unchecked.length) return msgEl.innerHTML = msg(uncheckedText(unchecked), false)
 
-      if (!isLogistics) {
-        await openInboundTruckModal(date, validIn, validOut, msgEl)
-        return
-      }
+      await openInboundTruckModal(date, validIn, validOut, msgEl)
+      return
 
       // ★ 厂商自送：同一厂商 + 同一到仓日 + 同一仓库复用预约码
       // 物流商不在这里复用，选完时段后按“同一司机”合并；
@@ -1695,19 +1693,24 @@ async function renderFill(view) {
 
     async function openInboundTruckModal(date, validIn, validOut, outerMsgEl) {
       let vendorAuthId = currentUser.id
-      if (isAdminDelegate) {
+      if (isLogistics || isAdminDelegate) {
         const { data: vp } = await supabase.from('vendor_profile').select('id').eq('vendor_code', myVendorCode).maybeSingle()
         if (vp) vendorAuthId = vp.id
       }
 
-      const { data: existRows } = await supabase.from('bill_order')
+      let existQ = supabase.from('bill_order')
         .select('appointment_code, truck_seq, arrival_time_slot, driver_name, driver_phone, queue_status, check_in_time, assigned_dock, call_time, vehicle_key')
-        .eq('vendor_id', vendorAuthId)
         .eq('warehouse_code', myWhs[0])
         .eq('arrival_date', date)
         .neq('bill_type', '无单预约')
         .not('appointment_code', 'is', null)
         .order('created_at', { ascending: true })
+      if (isLogistics) {
+        existQ = existQ.eq('logistics_code', currentProfile?.vendor_code || '')
+      } else {
+        existQ = existQ.eq('vendor_id', vendorAuthId)
+      }
+      const { data: existRows } = await existQ
 
       const existingMap = {}
       ;(existRows || []).forEach(r => {
@@ -1921,7 +1924,7 @@ async function renderFill(view) {
                 whole_process: 'NO',
                 product_name: r.product_name || '', product_remark: r.product_name || r.product_code || '无',
                 submitter_type: isAdmin ? 'admin' : 'vendor',
-                logistics_code: null,
+                logistics_code: isLogistics ? (currentProfile?.vendor_code || null) : null,
                 arrival_time_slot: slot,
                 box_qty: Number(r.quantity),
                 driver_name: driver,
