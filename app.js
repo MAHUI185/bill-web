@@ -1195,6 +1195,7 @@ async function renderFill(view) {
           }
         })
         modal.querySelectorAll('select, input').forEach(el => {
+          if (!el.dataset.truck) return
           el.onchange = el.oninput = () => {
             const i = Number(el.dataset.truck)
             const f = el.dataset.f
@@ -1836,6 +1837,7 @@ async function renderFill(view) {
           }
         })
         modal.querySelectorAll('select, input').forEach(el => {
+          if (!el.dataset.truck) return
           el.onchange = el.oninput = () => {
             const i = Number(el.dataset.truck)
             const f = el.dataset.f
