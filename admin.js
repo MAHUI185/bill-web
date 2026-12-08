@@ -3630,7 +3630,8 @@ async function renderLogs(v) {
       <button data-t="op" class="active">操作日志</button>
       <button data-t="edit">厂商修改记录</button>
       <button data-t="batch">导出批次</button>
-      <button data-t="queue">排队日志</button>
+      <button data-t="ledger">排队日志</button>
+      <button data-t="queue">操作流水</button>
     </div>
     <div id="log-view"></div>`
 
@@ -3823,6 +3824,235 @@ async function renderLogs(v) {
       </div>`
   }
 
+  const renderQueueLedger = async () => {
+    const el = document.getElementById('log-view')
+    const bjNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }))
+    const todayStr = `${bjNow.getFullYear()}-${String(bjNow.getMonth() + 1).padStart(2, '0')}-${String(bjNow.getDate()).padStart(2, '0')}`
+    let queryFrom = todayStr
+    let queryTo = todayStr
+    let search = ''
+    let statusFilter = 'all'
+    let lateOnly = false
+    let groups = []
+    let filtered = []
+    let page = 0
+    const pageSize = 20
+
+    el.innerHTML = `
+      <div class="row" style="margin-bottom:12px;align-items:center;">
+        <input id="ledger-from" type="date" value="${todayStr}" style="flex:0 0 150px;margin:0;" />
+        <span style="font-size:13px;color:#666;">至</span>
+        <input id="ledger-to" type="date" value="${todayStr}" style="flex:0 0 150px;margin:0;" />
+        <input id="ledger-search" placeholder="厂编 / 厂商 / 司机 / 手机号 / 预约码" style="flex:1;margin:0;" />
+        <select id="ledger-status" style="flex:0 0 120px;margin:0;">
+          <option value="all">全部状态</option>
+          <option value="pending">待签到</option>
+          <option value="waiting">排队中</option>
+          <option value="calling">叫号中</option>
+          <option value="done">已完成</option>
+        </select>
+        <label style="font-size:13px;color:#666;white-space:nowrap;"><input type="checkbox" id="ledger-late" style="width:14px;height:14px;margin:0 4px 0 0;vertical-align:middle;" />只看迟到/超时</label>
+        <button class="secondary" id="btn-ledger-search" style="flex:0 0 80px;">查询</button>
+        <button class="secondary" id="btn-ledger-export" style="flex:0 0 110px;">导出 Excel</button>
+      </div>
+      <div id="ledger-msg" style="font-size:13px;color:#666;margin-bottom:8px;"></div>
+      <div class="scroll">
+        <table>
+          <tr>
+            <th>厂编</th><th>厂商名称</th><th>名称</th><th>预约码</th><th>车次</th>
+            <th>仓库</th><th>到仓日</th><th>预约时间</th><th>签到时间</th><th>迟到</th>
+            <th>叫号时间</th><th>结束时间</th><th>码头</th><th>状态</th><th>箱数</th><th>用时</th>
+          </tr>
+          <tbody id="ledger-body"><tr><td colspan="16" style="text-align:center;color:#999;">加载中...</td></tr></tbody>
+        </table>
+      </div>
+      <div id="ledger-pagination" style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px;"></div>`
+
+    const fmtTime = (t) => t
+      ? new Date(t).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
+      : '—'
+    const slotEnd = (d, s) => {
+      const m = String(s || '').match(/-(\d{1,2}):(\d{2})/)
+      if (!m || !d) return null
+      return new Date(`${d}T${String(m[1]).padStart(2, '0')}:${m[2]}:00+08:00`)
+    }
+    const lateInfo = (g) => {
+      let lateMin = 0
+      let noShow = false
+      for (const r of g.rows) {
+        const end = slotEnd(r.arrival_date, r.arrival_time_slot)
+        if (!end) continue
+        if (r.check_in_time) {
+          const ci = new Date(r.check_in_time)
+          if (ci > end) lateMin = Math.max(lateMin, Math.round((ci - end) / 60000))
+        } else if (r.queue_status === 'pending' && new Date() > end) {
+          noShow = true
+        }
+      }
+      return { lateMin, noShow }
+    }
+    const STATUS = { pending: '待签到', waiting: '排队中', calling: '叫号中', done: '已完成' }
+
+    const apply = () => {
+      const kw = search.trim().toLowerCase()
+      filtered = groups.filter(g => {
+        if (statusFilter !== 'all' && g.status !== statusFilter) return false
+        const li = lateInfo(g)
+        if (lateOnly && !(li.lateMin > 0 || li.noShow)) return false
+        if (!kw) return true
+        const hay = [
+          Array.from(g.vendorCodes).join(' '),
+          Array.from(g.vendors).join(' '),
+          g.driver, g.phone,
+          Array.from(g.codes).join(' ')
+        ].join(' ').toLowerCase()
+        return hay.includes(kw)
+      })
+      page = 0
+      renderRows()
+    }
+
+    const renderRows = () => {
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+      if (page >= totalPages) page = totalPages - 1
+      const slice = filtered.slice(page * pageSize, page * pageSize + pageSize)
+      const body = document.getElementById('ledger-body')
+      body.innerHTML = slice.map(g => {
+        const li = lateInfo(g)
+        const lateText = li.noShow ? '未签到超时' : li.lateMin > 0 ? `迟到 ${li.lateMin} 分` : (g.status === 'pending' ? '待签到' : '准点')
+        const lateColor = li.noShow ? '#cf1322' : li.lateMin > 0 ? '#d46b08' : (g.status === 'pending' ? '#999' : '#389e0d')
+        const codes = Array.from(g.codes)
+        const slotText = Array.from(g.slots).join('、') || '—'
+        const used = g.done && g.checkIn ? Math.max(0, Math.round((new Date(g.done) - new Date(g.checkIn)) / 60000)) + ' 分' : '—'
+        return `<tr>
+          <td>${Array.from(g.vendorCodes).join('、') || '-'}</td>
+          <td>${Array.from(g.vendors).join('、') || '-'}</td>
+          <td>${g.driver || '-'}<br><span style="font-size:12px;color:#999;">${g.phone || ''}</span></td>
+          <td>${codes[0] || '-'}${codes.length > 1 ? `<br><span style="font-size:12px;color:#1677ff;">同车 ${codes.length} 个码</span>` : ''}</td>
+          <td>第 ${g.truckSeq} 车</td>
+          <td>${g.warehouse || '-'}</td>
+          <td>${g.date || '-'}</td>
+          <td>${slotText}</td>
+          <td>${fmtTime(g.checkIn)}</td>
+          <td style="color:${lateColor};">${lateText}</td>
+          <td>${fmtTime(g.call)}</td>
+          <td>${fmtTime(g.done)}</td>
+          <td>${g.dock || '-'}</td>
+          <td>${STATUS[g.status] || g.status}</td>
+          <td>${g.boxes}</td>
+          <td>${used}</td>
+        </tr>`
+      }).join('') || '<tr><td colspan="16" style="text-align:center;color:#999;">暂无数据</td></tr>'
+
+      const pageEl = document.getElementById('ledger-pagination')
+      pageEl.innerHTML = `
+        <span style="font-size:13px;color:#666;">共 ${filtered.length} 车，第 ${page + 1} / ${totalPages} 页</span>
+        <button class="secondary small" id="ledger-prev" ${page === 0 ? 'disabled' : ''} style="${page === 0 ? 'opacity:0.5;' : ''}">上一页</button>
+        <button class="secondary small" id="ledger-next" ${page >= totalPages - 1 ? 'disabled' : ''} style="${page >= totalPages - 1 ? 'opacity:0.5;' : ''}">下一页</button>`
+      document.getElementById('ledger-prev').onclick = () => { if (page > 0) { page--; renderRows() } }
+      document.getElementById('ledger-next').onclick = () => { if (page + 1 < totalPages) { page++; renderRows() } }
+    }
+
+    const load = async () => {
+      const msg = document.getElementById('ledger-msg')
+      const from = document.getElementById('ledger-from').value || todayStr
+      const to = document.getElementById('ledger-to').value || todayStr
+      queryFrom = from
+      queryTo = to
+      search = document.getElementById('ledger-search').value || ''
+      statusFilter = document.getElementById('ledger-status').value || 'all'
+      lateOnly = document.getElementById('ledger-late').checked
+      msg.innerText = '加载中...'
+      const { data, error } = await ctx.supabase.from('bill_order')
+        .select('appointment_code, vehicle_key, vendor_code, vendor_name, driver_name, driver_phone, warehouse_code, arrival_date, arrival_time_slot, box_qty, queue_status, check_in_time, call_time, done_time, assigned_dock, truck_seq')
+        .gte('arrival_date', from)
+        .lte('arrival_date', to)
+        .not('appointment_code', 'is', null)
+        .order('arrival_date', { ascending: true })
+        .limit(5000)
+      if (error) {
+        msg.innerHTML = `<span style="color:#cf1322;">加载失败：${error.message}</span>`
+        return
+      }
+      const map = new Map()
+      const rank = { done: 0, pending: 1, waiting: 2, calling: 3 }
+      ;(data || []).forEach(r => {
+        const key = r.vehicle_key || ('AP|' + r.appointment_code)
+        let g = map.get(key)
+        if (!g) {
+          g = {
+            key,
+            codes: new Set(), vendors: new Set(), vendorCodes: new Set(),
+            driver: r.driver_name || '', phone: r.driver_phone || '',
+            warehouse: r.warehouse_code || '', date: r.arrival_date || '',
+            slots: new Set(), boxes: 0, status: 'done',
+            checkIn: null, call: null, done: null, dock: null,
+            truckSeq: Number(r.truck_seq) || 1, rows: []
+          }
+          map.set(key, g)
+        }
+        g.rows.push(r)
+        if (r.appointment_code) g.codes.add(r.appointment_code)
+        if (r.vendor_name) g.vendors.add(r.vendor_name)
+        if (r.vendor_code) g.vendorCodes.add(r.vendor_code)
+        if (r.arrival_time_slot) g.slots.add(r.arrival_time_slot)
+        g.boxes += Number(r.box_qty) || 0
+        if ((rank[r.queue_status] || 0) > (rank[g.status] || 0)) g.status = r.queue_status
+        if (r.check_in_time && (!g.checkIn || new Date(r.check_in_time) < new Date(g.checkIn))) g.checkIn = r.check_in_time
+        if (r.call_time && (!g.call || new Date(r.call_time) > new Date(g.call))) g.call = r.call_time
+        if (r.done_time && (!g.done || new Date(r.done_time) > new Date(g.done))) g.done = r.done_time
+        if (r.assigned_dock) g.dock = r.assigned_dock
+        if (r.truck_seq && Number(r.truck_seq) > 1) g.truckSeq = Number(r.truck_seq)
+      })
+      groups = Array.from(map.values()).sort((a, b) => {
+        const da = a.date + (Array.from(a.slots)[0] || '')
+        const db = b.date + (Array.from(b.slots)[0] || '')
+        return da.localeCompare(db)
+      })
+      msg.innerText = `共 ${groups.length} 车（最多显示 5000 条明细）`
+      apply()
+    }
+
+    document.getElementById('btn-ledger-search').onclick = load
+    document.getElementById('ledger-search').onkeydown = (e) => { if (e.key === 'Enter') load() }
+
+    document.getElementById('btn-ledger-export').onclick = () => {
+      if (!window.XLSX) return alert('Excel 组件未加载')
+      if (!filtered.length) return alert('没有可导出的数据')
+      const rows = filtered.map(g => {
+        const li = lateInfo(g)
+        const codes = Array.from(g.codes)
+        const lateText = li.noShow ? '未签到超时' : li.lateMin > 0 ? `迟到 ${li.lateMin} 分` : (g.status === 'pending' ? '待签到' : '准点')
+        const used = g.done && g.checkIn ? Math.max(0, Math.round((new Date(g.done) - new Date(g.checkIn)) / 60000)) + ' 分' : ''
+        return {
+          '厂编': Array.from(g.vendorCodes).join('、'),
+          '厂商名称': Array.from(g.vendors).join('、'),
+          '名称': g.driver + ' ' + g.phone,
+          '预约码': codes.join('、'),
+          '车次': '第 ' + g.truckSeq + ' 车',
+          '仓库': g.warehouse,
+          '到仓日': g.date,
+          '预约时间': Array.from(g.slots).join('、'),
+          '签到时间': fmtTime(g.checkIn),
+          '迟到': lateText,
+          '叫号时间': fmtTime(g.call),
+          '结束时间': fmtTime(g.done),
+          '码头': g.dock || '',
+          '状态': STATUS[g.status] || g.status,
+          '箱数': g.boxes,
+          '用时': used
+        }
+      })
+      const ws = XLSX.utils.json_to_sheet(rows)
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, ws, '车辆台账')
+      XLSX.writeFile(wb, `车辆台账_${queryFrom}_${queryTo}.xlsx`)
+    }
+
+    load()
+  }
+
+
   document.querySelectorAll('#log-tabs button').forEach(b => {
     b.onclick = () => {
       document.querySelectorAll('#log-tabs button').forEach(x => x.classList.remove('active'))
@@ -3830,6 +4060,7 @@ async function renderLogs(v) {
       if (b.dataset.t === 'op') renderOp()
       else if (b.dataset.t === 'edit') renderEdit()
       else if (b.dataset.t === 'queue') renderQueueLog()
+      else if (b.dataset.t === 'ledger') renderQueueLedger()
       else renderBatch()
     }
   })
