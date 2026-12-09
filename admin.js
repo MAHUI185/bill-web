@@ -3848,7 +3848,7 @@ async function renderLogs(v) {
           <option value="all">全部状态</option>
           <option value="pending">待签到</option>
           <option value="waiting">排队中</option>
-          <option value="calling">叫号中</option>
+          <option value="calling">叫车中</option>
           <option value="rejected">已拒收</option>
           <option value="done">已完成</option>
         </select>
@@ -3862,7 +3862,7 @@ async function renderLogs(v) {
           <tr>
             <th>厂编</th><th>厂商名称</th><th>名称</th><th>预约码</th><th>车次</th>
             <th>仓库</th><th>到仓日</th><th>预约时间</th><th>签到时间</th><th>迟到</th>
-            <th>叫号时间</th><th>结束时间</th><th>码头</th><th>状态</th><th>箱数</th><th>用时</th>
+            <th>叫车时间</th><th>结束时间</th><th>码头</th><th>状态</th><th>箱数</th><th>用时</th>
           </tr>
           <tbody id="ledger-body"><tr><td colspan="16" style="text-align:center;color:#999;">加载中...</td></tr></tbody>
         </table>
@@ -3892,7 +3892,7 @@ async function renderLogs(v) {
       }
       return { lateMin, noShow }
     }
-    const STATUS = { pending: '待签到', waiting: '排队中', calling: '叫号中', rejected: '已拒收', done: '已完成' }
+    const STATUS = { pending: '待签到', waiting: '排队中', calling: '叫车中', rejected: '已拒收', done: '已完成' }
 
     const apply = () => {
       const kw = search.trim().toLowerCase()
@@ -4036,7 +4036,7 @@ async function renderLogs(v) {
           '预约时间': Array.from(g.slots).join('、'),
           '签到时间': fmtTime(g.checkIn),
           '迟到': lateText,
-          '叫号时间': fmtTime(g.call),
+          '叫车时间': fmtTime(g.call),
           '结束时间': fmtTime(g.done),
           '码头': g.dock || '',
           '状态': STATUS[g.status] || g.status,
@@ -4658,7 +4658,7 @@ async function renderDockCapacity(v) {
   })
 }
 
-// ================= 收货排队叫号（物流商合车版） =================
+// ================= 收货排队叫车（物流商合车版） =================
 // 合车规则：同一物流商 + 同一司机手机号 + 同一到仓日 + 同一时段 + 同一仓库 = 一车。
 // 无物流商信息的厂商自送单按 appointment_code 独立成车，保持原行为。
 async function logQueueAction(action, key, code, dock) {
@@ -5038,7 +5038,7 @@ async function renderDockQueue(v) {
     ).select('id')
 
     if (error) return alert('操作失败：' + error.message)
-    if (!updated || !updated.length) return alert('该车已被叫号或不在等待中，请刷新')
+    if (!updated || !updated.length) return alert('该车已被叫车或不在等待中，请刷新')
     await logQueueAction('call', key, code, dock)
     loadData()
   }
@@ -5159,7 +5159,7 @@ async function renderDockQueue(v) {
     ).select('id')
 
     if (upErr) return alert('推送叫车失败：' + upErr.message)
-    if (!updated || !updated.length) return alert('该车已被叫号或不在等待中，请刷新')
+    if (!updated || !updated.length) return alert('该车已被叫车或不在等待中，请刷新')
     await logQueueAction('call', r.vehicle_key, r.appointment_code, dock)
     loadData()
   }

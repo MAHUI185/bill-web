@@ -2617,7 +2617,7 @@ async function renderCheckin(view) {
     </div>`
 
   const body = document.getElementById('ck-body')
-  const statusText = { pending: '待签到', waiting: '排队中', calling: '叫号中', rejected: '已拒收', done: '已完成' }
+  const statusText = { pending: '待签到', waiting: '排队中', calling: '叫车中', rejected: '已拒收', done: '已完成' }
   const rank = { done: 0, pending: 1, waiting: 2, calling: 3, rejected: 4 }
 
   let page = 0

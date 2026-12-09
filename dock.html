@@ -51,7 +51,7 @@
 <h2>空闲码头</h2>
 <div class="free" id="free-docks"></div>
 
-<h2>等待叫号</h2>
+<h2>等待叫车</h2>
 <div class="waiting">
   <table>
     <thead><tr><th>序号</th><th>预约码</th><th>厂商</th><th>货量</th><th>时段</th><th>签到时间</th></tr></thead>
@@ -132,7 +132,7 @@
           <div class="meta">
             <span>厂商：</span>${esc(r.vendor_name || '-')}<br>
             <span>货量：</span>${Number(r.boxes || 0)} 箱<br>
-            <span>叫号：</span>${r.call_time ? minutesSince(r.call_time) + '前' : '刚刚'}
+            <span>叫车：</span>${r.call_time ? minutesSince(r.call_time) + '前' : '刚刚'}
           </div>`).join('')}
       </div>`).join('') || '<div class="empty" style="grid-column:1/-1;">暂无卸货车辆</div>';
 

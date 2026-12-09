@@ -16,7 +16,7 @@
   .footer { font-size: 12px; color: #64748b; margin-top: 16px; display: flex; justify-content: center; gap: 16px; }
   .footer a { color: #38bdf8; text-decoration: none; }
 
-  /* 叫号闪烁强提醒特效 */
+  /* 叫车闪烁强提醒特效 */
   @keyframes flashBg { 0% { background: #dc2626; } 50% { background: #7f1d1d; } 100% { background: #dc2626; } }
   .calling-mode { animation: flashBg 0.8s infinite; display: flex; flex-direction: column; justify-content: center; height: 100vh; padding: 20px; }
   .calling-text { font-size: 40px; font-weight: bold; color: #fff; text-shadow: 0 4px 10px rgba(0,0,0,0.5); line-height: 1.5; }
@@ -54,7 +54,7 @@
   </div>
 </div>
 
-<!-- 全屏叫号弹窗 -->
+<!-- 全屏叫车弹窗 -->
 <div class="calling-mode" id="calling-screen" style="display: none;">
   <div style="font-size: 60px; margin-bottom: 20px;">📢</div>
   <div class="calling-text">请前往</div>
@@ -169,7 +169,7 @@
 
   const voiceNote = document.createElement('div');
   voiceNote.style.cssText = 'font-size:12px;color:#64748b;margin-top:10px;line-height:1.6;';
-  voiceNote.innerText = '请保持页面前台；允许通知后，叫号时可在后台弹出提醒';
+  voiceNote.innerText = '请保持页面前台；允许通知后，叫车时可在后台弹出提醒';
   document.getElementById('main-content').appendChild(voiceNote);
 
   function speak(text) {
@@ -228,7 +228,7 @@
     let phone = localStorage.getItem(KEY_PHONE) || '';
     let refreshTimer = null;
 
-    const statusText = { pending: '⏳ 待签到', waiting: '🚚 排队中', calling: '📢 已叫号', rejected: '❌ 已拒收', done: '✅ 已完成' };
+    const statusText = { pending: '⏳ 待签到', waiting: '🚚 排队中', calling: '📢 已叫车', rejected: '❌ 已拒收', done: '✅ 已完成' };
 
     function stopTimer() {
       if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
@@ -405,7 +405,7 @@
         if (acked) {
           applyAcked();
         } else {
-          if (document.hidden) notify('仓库叫号', '请前往 ' + (info.assigned_dock || '') + ' 卸货');
+          if (document.hidden) notify('仓库叫车', '请前往 ' + (info.assigned_dock || '') + ' 卸货');
           if (navigator.vibrate) navigator.vibrate([1000, 500, 1000, 500, 1000]);
           speak(`请前往${info.assigned_dock || ''}卸货`);
         }
@@ -436,7 +436,7 @@
     }
   }
 
-  // 司机确认收到叫号
+  // 司机确认收到叫车
   document.getElementById('btn-ack').onclick = async () => {
     const ackBtn = document.getElementById('btn-ack')
     ackBtn.disabled = true
