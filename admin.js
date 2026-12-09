@@ -3808,7 +3808,7 @@ async function renderLogs(v) {
       el.innerHTML = `<p style="color:#cf1322;">加载失败：${error.message}</p>`
       return
     }
-    const ACTION = { checkin: '签到', call: '叫车', done: '完成收货' }
+    const ACTION = { checkin: '签到', call: '叫车', done: '完成收货', reject: '拒收' }
     el.innerHTML = `
       <div class="scroll">
         <table>
@@ -3849,6 +3849,7 @@ async function renderLogs(v) {
           <option value="pending">待签到</option>
           <option value="waiting">排队中</option>
           <option value="calling">叫号中</option>
+          <option value="rejected">已拒收</option>
           <option value="done">已完成</option>
         </select>
         <label style="font-size:13px;color:#666;white-space:nowrap;"><input type="checkbox" id="ledger-late" style="width:14px;height:14px;margin:0 4px 0 0;vertical-align:middle;" />只看迟到/超时</label>
@@ -3891,7 +3892,7 @@ async function renderLogs(v) {
       }
       return { lateMin, noShow }
     }
-    const STATUS = { pending: '待签到', waiting: '排队中', calling: '叫号中', done: '已完成' }
+    const STATUS = { pending: '待签到', waiting: '排队中', calling: '叫号中', rejected: '已拒收', done: '已完成' }
 
     const apply = () => {
       const kw = search.trim().toLowerCase()
@@ -3919,8 +3920,8 @@ async function renderLogs(v) {
       const body = document.getElementById('ledger-body')
       body.innerHTML = slice.map(g => {
         const li = lateInfo(g)
-        const lateText = li.noShow ? '未签到超时' : li.lateMin > 0 ? `迟到 ${li.lateMin} 分` : (g.status === 'pending' ? '待签到' : '准点')
-        const lateColor = li.noShow ? '#cf1322' : li.lateMin > 0 ? '#d46b08' : (g.status === 'pending' ? '#999' : '#389e0d')
+        const lateText = g.status === 'rejected' ? '已拒收' : li.noShow ? '未签到超时' : li.lateMin > 0 ? `迟到 ${li.lateMin} 分` : (g.status === 'pending' ? '待签到' : '准点')
+        const lateColor = g.status === 'rejected' ? '#cf1322' : li.noShow ? '#cf1322' : li.lateMin > 0 ? '#d46b08' : (g.status === 'pending' ? '#999' : '#389e0d')
         const codes = Array.from(g.codes)
         const slotText = Array.from(g.slots).join('、') || '—'
         const used = g.done && g.checkIn ? Math.max(0, Math.round((new Date(g.done) - new Date(g.checkIn)) / 60000)) + ' 分' : '—'
@@ -3975,7 +3976,7 @@ async function renderLogs(v) {
         return
       }
       const map = new Map()
-      const rank = { done: 0, pending: 1, waiting: 2, calling: 3 }
+      const rank = { done: 0, pending: 1, waiting: 2, calling: 3, rejected: 4 }
       ;(data || []).forEach(r => {
         const key = r.vehicle_key || ('AP|' + r.appointment_code)
         let g = map.get(key)
@@ -4022,7 +4023,7 @@ async function renderLogs(v) {
       const rows = filtered.map(g => {
         const li = lateInfo(g)
         const codes = Array.from(g.codes)
-        const lateText = li.noShow ? '未签到超时' : li.lateMin > 0 ? `迟到 ${li.lateMin} 分` : (g.status === 'pending' ? '待签到' : '准点')
+        const lateText = g.status === 'rejected' ? '已拒收' : li.noShow ? '未签到超时' : li.lateMin > 0 ? `迟到 ${li.lateMin} 分` : (g.status === 'pending' ? '待签到' : '准点')
         const used = g.done && g.checkIn ? Math.max(0, Math.round((new Date(g.done) - new Date(g.checkIn)) / 60000)) + ' 分' : ''
         return {
           '厂编': Array.from(g.vendorCodes).join('、'),
@@ -4883,6 +4884,7 @@ async function renderDockQueue(v) {
             <option value="waiting" ${statusFilter === 'waiting' ? 'selected' : ''}>排队中</option>
             <option value="calling" ${statusFilter === 'calling' ? 'selected' : ''}>卸货中</option>
             <option value="done" ${statusFilter === 'done' ? 'selected' : ''}>已完成</option>
+            <option value="rejected" ${statusFilter === 'rejected' ? 'selected' : ''}>已拒收</option>
             <option value="all" ${statusFilter === 'all' ? 'selected' : ''}>全部状态</option>
           </select>
           <input id="dock-search" placeholder="搜索预约码 / 厂商 / 物流商 / 司机 / 手机号" value="${keyword}" style="flex:1;margin:0;" />
@@ -4904,6 +4906,7 @@ async function renderDockQueue(v) {
               if (r.status === 'calling') statusHtml = `<span style="color:#cf1322;">📢 ${r.assigned_dock || ''} 卸货中</span>`
               else if (r.status === 'waiting') statusHtml = '<span style="color:#389e0d;">🚚 排队中</span>'
               else if (r.status === 'pending') statusHtml = '<span style="color:#1677ff;">⏳ 待签到</span>'
+              else if (r.status === 'rejected') statusHtml = '<span style="color:#cf1322;">❌ 已拒收</span>'
               else statusHtml = '<span style="color:#999;">✅ 已完成</span>'
               if (r.is_late) statusHtml += ' <span class="stat no">迟到</span>'
 
@@ -4911,9 +4914,11 @@ async function renderDockQueue(v) {
               if (r.status === 'pending') {
                 action = '<span style="font-size:12px;color:#999;">待司机签到</span>'
               } else if (r.status === 'waiting') {
-                action = `<button class="small" data-act="call" data-key="${r.vehicle_key}" data-code="${first}" data-wh="${r.warehouse_code || ''}">叫车</button>`
+                action = `<button class="small" data-act="call" data-key="${r.vehicle_key}" data-code="${first}" data-wh="${r.warehouse_code || ''}">叫车</button>
+                  <button class="small danger" data-act="reject" data-key="${r.vehicle_key}" data-code="${first}" data-boxes="${r.boxes || 0}" style="margin-left:6px;">拒收</button>`
               } else if (r.status === 'calling') {
-                action = `<button class="small secondary" data-act="finish" data-key="${r.vehicle_key}" data-code="${first}" data-wh="${r.warehouse_code || ''}">完成收货</button>`
+                action = `<button class="small secondary" data-act="finish" data-key="${r.vehicle_key}" data-code="${first}" data-wh="${r.warehouse_code || ''}">完成收货</button>
+                  <button class="small danger" data-act="reject" data-key="${r.vehicle_key}" data-code="${first}" data-boxes="${r.boxes || 0}" style="margin-left:6px;">拒收</button>`
               }
 
               return `<tr>
@@ -4980,6 +4985,7 @@ async function renderDockQueue(v) {
       b.onclick = () => {
         if (b.dataset.act === 'call') return callVehicle(b.dataset.key, b.dataset.code, b.dataset.wh)
         if (b.dataset.act === 'finish') return finishVehicle(b.dataset.key, b.dataset.code, b.dataset.wh)
+        if (b.dataset.act === 'reject') return rejectVehicle(b.dataset.key, b.dataset.code, Number(b.dataset.boxes) || 0)
       }
     })
   }
@@ -5052,6 +5058,85 @@ async function renderDockQueue(v) {
     await logQueueAction('done', key, code, null)
     loadData()
     pushNext(wh || null)
+  }
+
+  async function rejectVehicle(key, code, totalBoxes) {
+    const modal = document.createElement('div')
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
+    modal.innerHTML = `
+      <div style="background:#fff;border-radius:12px;padding:22px;width:440px;max-width:100%;">
+        <h3 style="margin-bottom:14px;">拒收 · ${code}</h3>
+        <label>拒收原因</label>
+        <select id="ar-reason">
+          <option value="">请选择</option>
+          <option value="温度不达标">温度不达标</option>
+          <option value="包装破损/污染">包装破损/污染</option>
+          <option value="临期/过期">临期/过期</option>
+          <option value="品类/规格/数量不符">品类/规格/数量不符</option>
+          <option value="无预约/无单据">无预约/无单据</option>
+          <option value="车辆卫生/混装">车辆卫生/混装</option>
+          <option value="其他">其他</option>
+        </select>
+        <label>拒收箱数（本车共 ${totalBoxes} 箱）</label>
+        <input id="ar-boxes" type="number" min="1" max="${totalBoxes}" value="${totalBoxes}" />
+        <label id="ar-temp-label" style="display:none;">实测温度（℃）</label>
+        <input id="ar-temp" type="number" step="0.1" style="display:none;" />
+        <label>备注</label>
+        <input id="ar-note" placeholder="其他原因必填" />
+        <div id="ar-msg" style="color:#cf1322;font-size:13px;margin-top:6px;"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+          <button class="secondary" id="ar-cancel">取消</button>
+          <button class="danger" id="ar-ok">确认拒收</button>
+        </div>
+      </div>`
+    document.body.appendChild(modal)
+    const close = () => modal.remove()
+    modal.querySelector('#ar-cancel').onclick = close
+    const reasonEl = modal.querySelector('#ar-reason')
+    const tempEl = modal.querySelector('#ar-temp')
+    const tempLabel = modal.querySelector('#ar-temp-label')
+    reasonEl.onchange = () => {
+      const show = reasonEl.value === '温度不达标'
+      tempEl.style.display = show ? 'block' : 'none'
+      tempLabel.style.display = show ? 'block' : 'none'
+    }
+    modal.querySelector('#ar-ok').onclick = async () => {
+      const m = modal.querySelector('#ar-msg')
+      const boxes = Number(modal.querySelector('#ar-boxes').value)
+      const reason = reasonEl.value
+      const note = modal.querySelector('#ar-note').value.trim()
+      const temperature = tempEl.value === '' ? null : Number(tempEl.value)
+      if (!reason) { m.innerText = '请选择拒收原因'; return }
+      if (!boxes || boxes <= 0 || boxes > totalBoxes) { m.innerText = '拒收箱数不正确'; return }
+      if (reason === '温度不达标' && temperature === null) { m.innerText = '请填写实测温度'; return }
+      if (reason === '其他' && !note) { m.innerText = '请填写备注'; return }
+      const btn = modal.querySelector('#ar-ok')
+      btn.disabled = true
+      btn.innerText = '提交中...'
+      const { data, error } = await ctx.supabase.rpc('admin_reject', {
+        p_code: code,
+        p_boxes: boxes,
+        p_reason: reason,
+        p_note: note || null,
+        p_temperature: temperature
+      })
+      if (error) {
+        m.innerText = '拒收失败：' + error.message
+        btn.disabled = false
+        btn.innerText = '确认拒收'
+        return
+      }
+      const r = Array.isArray(data) ? data[0] : data
+      if (!r || !r.ok) {
+        m.innerText = (r && r.message) || '拒收失败'
+        btn.disabled = false
+        btn.innerText = '确认拒收'
+        return
+      }
+      close()
+      alert(r.message || '已拒收')
+      loadData()
+    }
   }
 
   async function pushNext(wh) {

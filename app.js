@@ -2617,8 +2617,8 @@ async function renderCheckin(view) {
     </div>`
 
   const body = document.getElementById('ck-body')
-  const statusText = { pending: '待签到', waiting: '排队中', calling: '叫号中', done: '已完成' }
-  const rank = { done: 0, pending: 1, waiting: 2, calling: 3 }
+  const statusText = { pending: '待签到', waiting: '排队中', calling: '叫号中', rejected: '已拒收', done: '已完成' }
+  const rank = { done: 0, pending: 1, waiting: 2, calling: 3, rejected: 4 }
 
   let page = 0
   const pageSize = 20
@@ -2631,7 +2631,7 @@ async function renderCheckin(view) {
     body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#999;">加载中...</td></tr>'
 
     let q = supabase.from('bill_order')
-      .select('appointment_code, vehicle_key, truck_seq, vendor_name, warehouse_code, arrival_date, arrival_time_slot, box_qty, driver_name, driver_phone, queue_status, bill_type, created_at')
+      .select('appointment_code, vehicle_key, truck_seq, vendor_name, warehouse_code, arrival_date, arrival_time_slot, box_qty, driver_name, driver_phone, queue_status, rejected_qty, reject_reason, reject_temperature, bill_type, created_at')
       .not('appointment_code', 'is', null)
       .order('created_at', { ascending: false })
       .limit(2000)
@@ -2666,6 +2666,7 @@ async function renderCheckin(view) {
           date: r.arrival_date || '', slot: r.arrival_time_slot || '',
           boxes: 0, driver: r.driver_name || '', phone: r.driver_phone || '',
           status: r.queue_status || 'pending', noOrder: r.bill_type === '无单预约',
+          rejectedQty: Number(r.rejected_qty) || 0, rejectReason: r.reject_reason || '',
           created: r.created_at
         }
         codeMap.set(code, cg)
@@ -2741,7 +2742,12 @@ async function renderCheckin(view) {
         <td>${g.date}<br><span style="font-size:12px;color:#666;">${slot}</span></td>
         <td>${g.boxes} 箱</td>
         <td>${g.driver || '-'}<br><span style="font-size:12px;color:#999;">${g.phone || ''}</span></td>
-        <td>${statusText[g.status] || g.status}</td>
+        <td>${statusText[g.status] || g.status}${(() => {
+          const rejQty = g.codes.reduce((s, c) => s + (c.rejectedQty || 0), 0)
+          const reason = g.codes.find(c => c.rejectReason)?.rejectReason
+          if (!rejQty && !reason) return ''
+          return `<br><span style="font-size:12px;color:#cf1322;">${g.status === 'rejected' ? '已拒收' : '部分拒收'} ${rejQty} 箱</span>${reason ? `<br><span style="font-size:12px;color:#999;">${reason}</span>` : ''}`
+        })()}</td>
         <td style="white-space:nowrap;">
           <button class="small secondary" data-copy="${first}">复制码</button>
           <button class="small" data-qr="${first}">下载二维码</button>

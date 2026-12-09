@@ -35,6 +35,7 @@
   .card .btn { width: 100%; border: none; border-radius: 10px; padding: 14px; font-size: 17px; font-weight: bold; color: #fff; }
   .btn.green { background: #16a34a; }
   .btn.blue { background: #1677ff; }
+  .btn.red { background: #dc2626; }
   .btn:active { opacity: .8; }
   .empty { color: #94a3b8; text-align: center; padding: 18px; font-size: 14px; background: #fff; border-radius: 12px; }
   .msg { margin: 10px 16px 0; color: #b91c1c; font-size: 13px; }
@@ -368,6 +369,7 @@
           ${mine ? '' : 'disabled style="opacity:.45;"'}>
           ${mine ? '完成收货' : '由 ' + esc(v.call_receiver_name || '他人') + ' 叫车'}
         </button>
+        ${mine ? `<button class="btn red" data-reject="${esc(v.appointment_code)}" data-boxes="${Number(v.boxes) || 0}" style="margin-top:8px;">拒收</button>` : ''}
       </div>`;
     }).join('') || '<div class="empty">暂无卸货车辆</div>';
 
@@ -381,7 +383,10 @@
           ${esc(v.vendor_name || '-')} · <b>${v.boxes}</b> 箱 · ${esc(v.slot || '')}<br>
           已等 ${minutesSince(v.check_in_time)} 分钟
         </div>
-        <button class="btn blue" data-call="${esc(v.appointment_code)}" data-wh="${esc(v.warehouse_code || '')}">叫车</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn blue" data-call="${esc(v.appointment_code)}" data-wh="${esc(v.warehouse_code || '')}" style="flex:1;">叫车</button>
+          <button class="btn red" data-reject="${esc(v.appointment_code)}" data-boxes="${Number(v.boxes) || 0}" style="flex:0 0 90px;">拒收</button>
+        </div>
       </div>`).join('') || '<div class="empty">暂无等待车辆</div>';
 
     document.querySelectorAll('[data-done]').forEach(b => {
@@ -389,6 +394,9 @@
     });
     document.querySelectorAll('[data-call]').forEach(b => {
       b.onclick = () => callVehicle(b.dataset.call, b.dataset.wh);
+    });
+    document.querySelectorAll('[data-reject]').forEach(b => {
+      b.onclick = () => openReject(b.dataset.reject, Number(b.dataset.boxes) || 0);
     });
   }
 
@@ -439,6 +447,79 @@
     } catch (e) {
       alert('操作失败：' + (e.message || e));
     }
+  }
+
+  async function openReject(code, totalBoxes) {
+    const mask = sheet(`
+      <h3>拒收</h3>
+      <label style="font-size:13px;color:#64748b;">拒收原因</label>
+      <select id="rj-reason">
+        <option value="">请选择</option>
+        <option value="温度不达标">温度不达标</option>
+        <option value="包装破损/污染">包装破损/污染</option>
+        <option value="临期/过期">临期/过期</option>
+        <option value="品类/规格/数量不符">品类/规格/数量不符</option>
+        <option value="无预约/无单据">无预约/无单据</option>
+        <option value="车辆卫生/混装">车辆卫生/混装</option>
+        <option value="其他">其他</option>
+      </select>
+      <label style="font-size:13px;color:#64748b;">拒收箱数（本车共 ${totalBoxes} 箱）</label>
+      <input id="rj-boxes" type="number" min="1" max="${totalBoxes}" value="${totalBoxes}" />
+      <label id="rj-temp-label" style="font-size:13px;color:#64748b;display:none;">实测温度（℃）</label>
+      <input id="rj-temp" type="number" step="0.1" placeholder="温度不达标必填" style="display:none;" />
+      <label style="font-size:13px;color:#64748b;">备注</label>
+      <input id="rj-note" placeholder="其他原因必填，可写具体说明" />
+      <div id="rj-msg" style="color:#b91c1c;font-size:13px;margin-top:6px;"></div>
+      <button class="opt primary" id="rj-ok">确认拒收</button>
+      <button class="cancel" id="rj-cancel">取消</button>
+    `);
+    mask.querySelector('#rj-cancel').onclick = () => mask.remove();
+    const reasonEl = mask.querySelector('#rj-reason');
+    const tempEl = mask.querySelector('#rj-temp');
+    const tempLabel = mask.querySelector('#rj-temp-label');
+    reasonEl.onchange = () => {
+      const show = reasonEl.value === '温度不达标';
+      tempEl.style.display = show ? 'block' : 'none';
+      tempLabel.style.display = show ? 'block' : 'none';
+    };
+    mask.querySelector('#rj-ok').onclick = async () => {
+      const msgEl = mask.querySelector('#rj-msg');
+      const boxes = Number(mask.querySelector('#rj-boxes').value);
+      const reason = reasonEl.value;
+      const note = mask.querySelector('#rj-note').value.trim();
+      const temperature = tempEl.value === '' ? null : Number(tempEl.value);
+      if (!reason) { msgEl.innerText = '请选择拒收原因'; return; }
+      if (!boxes || boxes <= 0 || boxes > totalBoxes) { msgEl.innerText = '拒收箱数不正确'; return; }
+      if (reason === '温度不达标' && temperature === null) { msgEl.innerText = '请填写实测温度'; return; }
+      if (reason === '其他' && !note) { msgEl.innerText = '请填写备注'; return; }
+      const btn = mask.querySelector('#rj-ok');
+      btn.disabled = true;
+      btn.innerText = '提交中...';
+      try {
+        const r = await rpcOne('receiver_reject', {
+          p_token: token,
+          p_code: code,
+          p_boxes: boxes,
+          p_reason: reason,
+          p_note: note || null,
+          p_temperature: temperature
+        });
+        if (!r || !r.ok) {
+          msgEl.innerText = (r && r.message) || '拒收失败';
+          btn.disabled = false;
+          btn.innerText = '确认拒收';
+          return;
+        }
+        mask.remove();
+        alert(r.message || '已拒收');
+        await load();
+        loadStats();
+      } catch (e) {
+        msgEl.innerText = '拒收失败：' + (e.message || e);
+        btn.disabled = false;
+        btn.innerText = '确认拒收';
+      }
+    };
   }
 
   function sheet(html) {

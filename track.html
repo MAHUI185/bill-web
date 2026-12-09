@@ -228,7 +228,7 @@
     let phone = localStorage.getItem(KEY_PHONE) || '';
     let refreshTimer = null;
 
-    const statusText = { pending: '⏳ 待签到', waiting: '🚚 排队中', calling: '📢 已叫号', done: '✅ 已完成' };
+    const statusText = { pending: '⏳ 待签到', waiting: '🚚 排队中', calling: '📢 已叫号', rejected: '❌ 已拒收', done: '✅ 已完成' };
 
     function stopTimer() {
       if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
@@ -410,6 +410,17 @@
           speak(`请前往${info.assigned_dock || ''}卸货`);
         }
       }
+    } else if (info.queue_status === 'rejected') {
+      removeCheckinButton();
+      isCalling = false;
+      if (timer) clearInterval(timer);
+      document.getElementById('calling-screen').style.display = 'none';
+      document.getElementById('main-content').style.display = 'flex';
+      statusEl().innerText = '❌ 货物已拒收，请联系厂商处理';
+      statusEl().style.color = '#f87171';
+      document.getElementById('disp-ahead').innerText = '-- 辆';
+      document.title = '已拒收';
+      speak('货物已拒收，请联系厂商');
     } else if (info.queue_status === 'done') {
       removeCheckinButton();
       document.title = '✅ 已完成';
