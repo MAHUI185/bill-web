@@ -88,9 +88,11 @@
   const params = new URLSearchParams(location.search);
   const boardWh = (params.get('wh') || '').trim();
   const boardKey = (params.get('k') || '').trim();
+  const boardName = (params.get('n') || '').trim();
   if (boardWh) {
-    document.getElementById('board-title').innerText = '🏭 收货码头看板 · ' + boardWh;
-    document.title = boardWh + ' 收货码头看板';
+    const display = boardName || boardWh;
+    document.getElementById('board-title').innerText = '🏭 收货码头看板 · ' + display;
+    document.title = display + ' 收货码头看板';
   }
 
   async function refresh() {
@@ -126,8 +128,7 @@
     document.getElementById('waiting-count').innerText = waiting.length;
 
     document.getElementById('free-docks').innerHTML = free.map(r => `
-      <span class="chip">${esc(r.dock_name)}${r.temp_layer ? ' · ' + esc(r.temp_layer) : ''}
-        <span>${esc(r.warehouse_code || '')}</span></span>`).join('')
+      <span class="chip">${esc(r.dock_name)}${r.temp_layer ? ' · ' + esc(r.temp_layer) : ''}</span>`).join('')
       || '<div class="empty">暂无空闲码头</div>';
 
     // 卸货中：按码头分组

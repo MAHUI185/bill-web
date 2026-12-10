@@ -172,10 +172,12 @@ function singleWhStyle(list) {
   return (list && list.length === 1) ? 'display:none;' : ''
 }
 
-function openDockBoard(wh, token) {
+function openDockBoard(wh, token, name) {
   if (!wh || !token) return alert('该仓库还没有看板密钥')
   window.open(
-    './dock.html?wh=' + encodeURIComponent(wh) + '&k=' + encodeURIComponent(token),
+    './dock.html?wh=' + encodeURIComponent(wh) +
+    '&k=' + encodeURIComponent(token) +
+    '&n=' + encodeURIComponent(name || ''),
     '_blank'
   )
 }
@@ -205,11 +207,11 @@ async function openBoardPicker() {
   const current = ctx.adminWarehouse || ''
   if (current) {
     const row = list.find(w => w.warehouse_code === current)
-    if (row) return openDockBoard(row.warehouse_code, row.board_token)
+    if (row) return openDockBoard(row.warehouse_code, row.board_token, row.warehouse_name)
   }
 
   if (list.length === 1) {
-    return openDockBoard(list[0].warehouse_code, list[0].board_token)
+    return openDockBoard(list[0].warehouse_code, list[0].board_token, list[0].warehouse_name)
   }
 
   const modal = document.createElement('div')
@@ -219,8 +221,8 @@ async function openBoardPicker() {
       <h3 style="margin-bottom:6px;">打开码头看板</h3>
       <p style="font-size:13px;color:#666;margin-bottom:12px;">请选择要查看的仓库</p>
       <div style="display:flex;flex-direction:column;gap:8px;">
-        ${list.map(w => `<button class="secondary" data-board-wh="${w.warehouse_code}" data-board-k="${w.board_token || ''}" style="text-align:left;">
-          ${w.warehouse_code} ${w.warehouse_name || ''}
+        ${list.map(w => `<button class="secondary" data-board-wh="${w.warehouse_code}" data-board-k="${w.board_token || ''}" data-board-n="${w.warehouse_name || ''}" style="text-align:left;">
+          ${w.warehouse_name || w.warehouse_code}
         </button>`).join('')}
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:12px;">
@@ -232,7 +234,7 @@ async function openBoardPicker() {
   modal.querySelectorAll('[data-board-wh]').forEach(b => {
     b.onclick = () => {
       modal.remove()
-      openDockBoard(b.dataset.boardWh, b.dataset.boardK)
+      openDockBoard(b.dataset.boardWh, b.dataset.boardK, b.dataset.boardN)
     }
   })
 }
@@ -3228,7 +3230,8 @@ async function renderWh(v) {
         const row = list.find(x => x.warehouse_code === b.dataset.copyBoard)
         if (!row?.board_token) return alert('该仓库还没有看板密钥，请刷新页面后重试')
         const url = location.origin + '/dock.html?wh=' +
-          encodeURIComponent(row.warehouse_code) + '&k=' + encodeURIComponent(row.board_token)
+          encodeURIComponent(row.warehouse_code) + '&k=' + encodeURIComponent(row.board_token) +
+          '&n=' + encodeURIComponent(row.warehouse_name || '')
         if (navigator.clipboard?.writeText) {
           navigator.clipboard.writeText(url)
             .then(() => alert('看板链接已复制：\n' + url))
