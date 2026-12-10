@@ -172,6 +172,71 @@ function singleWhStyle(list) {
   return (list && list.length === 1) ? 'display:none;' : ''
 }
 
+function openDockBoard(wh, token) {
+  if (!wh || !token) return alert('该仓库还没有看板密钥')
+  window.open(
+    './dock.html?wh=' + encodeURIComponent(wh) + '&k=' + encodeURIComponent(token),
+    '_blank'
+  )
+}
+
+async function openBoardPicker() {
+  const { data: whs } = await ctx.supabase.from('warehouse')
+    .select('warehouse_code, warehouse_name, board_token')
+    .eq('status', 1)
+    .order('warehouse_code')
+
+  let list = whs || []
+
+  if (!isSuper()) {
+    const allowed = new Set(ctx.adminWhs || [])
+    if (!allowed.size) {
+      const { data: vw } = await ctx.supabase.from('vendor_warehouse')
+        .select('warehouse_code')
+        .eq('vendor_id', ctx.currentUser.id)
+      ;(vw || []).forEach(x => allowed.add(x.warehouse_code))
+      ctx.adminWhs = Array.from(allowed)
+    }
+    list = list.filter(w => allowed.has(w.warehouse_code))
+  }
+
+  if (!list.length) return alert('没有可用仓库，请先给管理员授权仓库')
+
+  const current = ctx.adminWarehouse || ''
+  if (current) {
+    const row = list.find(w => w.warehouse_code === current)
+    if (row) return openDockBoard(row.warehouse_code, row.board_token)
+  }
+
+  if (list.length === 1) {
+    return openDockBoard(list[0].warehouse_code, list[0].board_token)
+  }
+
+  const modal = document.createElement('div')
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:12px;padding:20px;width:420px;max-width:100%;">
+      <h3 style="margin-bottom:6px;">打开码头看板</h3>
+      <p style="font-size:13px;color:#666;margin-bottom:12px;">请选择要查看的仓库</p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${list.map(w => `<button class="secondary" data-board-wh="${w.warehouse_code}" data-board-k="${w.board_token || ''}" style="text-align:left;">
+          ${w.warehouse_code} ${w.warehouse_name || ''}
+        </button>`).join('')}
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+        <button class="secondary small" id="board-pick-cancel">取消</button>
+      </div>
+    </div>`
+  document.body.appendChild(modal)
+  modal.querySelector('#board-pick-cancel').onclick = () => modal.remove()
+  modal.querySelectorAll('[data-board-wh]').forEach(b => {
+    b.onclick = () => {
+      modal.remove()
+      openDockBoard(b.dataset.boardWh, b.dataset.boardK)
+    }
+  })
+}
+
 async function logOp(action, target, detail = {}) {
   try {
     await ctx.supabase.from('operation_log').insert({
@@ -4979,6 +5044,14 @@ export async function renderDockQueuePage(view, context) {
 }
 
 async function renderDockQueue(v) {
+  if (!isSuper() && !ctx.adminWarehouse && ctx.currentUser) {
+    const { data: vw } = await ctx.supabase.from('vendor_warehouse')
+      .select('warehouse_code, is_default')
+      .eq('vendor_id', ctx.currentUser.id)
+      .order('is_default', { ascending: false })
+    ctx.adminWhs = (vw || []).map(x => x.warehouse_code)
+    ctx.adminWarehouse = vw?.[0]?.warehouse_code || ''
+  }
   const pageSize = 20
   let keyword = ''
   let currentDate = bjDate()
@@ -5151,14 +5224,7 @@ async function renderDockQueue(v) {
     document.getElementById('btn-next').onclick = () => { if (page + 1 < totalPages) { page++; loadData() } }
 
     document.getElementById('btn-receive').onclick = openReceiveQr
-    document.getElementById('btn-dock-board').onclick = async () => {
-      const wh = ctx.adminWarehouse || ''
-      if (!wh) return alert('请先选择一个仓库，再打开码头看板')
-      const { data, error } = await ctx.supabase.from('warehouse')
-        .select('board_token').eq('warehouse_code', wh).maybeSingle()
-      if (error || !data?.board_token) return alert('该仓库还没有看板密钥，请到基础数据查看')
-      window.open('./dock.html?wh=' + encodeURIComponent(wh) + '&k=' + encodeURIComponent(data.board_token), '_blank')
-    }
+    document.getElementById('btn-dock-board').onclick = () => openBoardPicker()
     document.getElementById('btn-push-next').onclick = () => pushNext(ctx.adminWarehouse || null)
 
     v.querySelectorAll('button[data-act]').forEach(b => {
