@@ -169,6 +169,7 @@ async function logOp(action, target, detail = {}) {
       operator_name: ctx.operatorName,
       action,
       target,
+      warehouse_code: ctx.adminWarehouse || null,
       detail
     })
   } catch (e) {
