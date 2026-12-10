@@ -68,8 +68,7 @@ export async function renderAdmin(view, context) {
   let menuHtml = ''
   if (context.currentRole === 'super_admin') {
     menuHtml = `
-      <button data-t="progress" class="active">提报进度</button>
-      <button data-t="bills">单据管理</button>
+      <button data-t="bills" class="active">单据管理</button>
       <button data-t="billing">财务对账</button>
       <button data-t="qc">质检报告</button>
       <button data-t="vendors">厂商管理</button>
@@ -82,16 +81,14 @@ export async function renderAdmin(view, context) {
     `
   } else if (context.currentRole === 'admin') {
     menuHtml = `
-      <button data-t="progress" class="active">提报进度</button>
-      <button data-t="bills">单据管理</button>
+      <button data-t="bills" class="active">单据管理</button>
       <button data-t="qc">质检报告</button>
       <button data-t="vendors">厂商管理</button>
       <button data-t="logistics">物流商管理</button>
     `
   } else {
     menuHtml = `
-      <button data-t="progress" class="active">提报进度</button>
-      <button data-t="bills">单据管理</button>
+      <button data-t="bills" class="active">单据管理</button>
     `
   }
 
@@ -130,18 +127,17 @@ export async function renderAdmin(view, context) {
     whSel.onchange = () => {
       ctx.adminWarehouse = whSel.value
       localStorage.setItem('admin_wh', whSel.value)
-      const active = document.querySelector('#admin-tabs button.active')?.dataset.t || 'progress'
+      const active = document.querySelector('#admin-tabs button.active')?.dataset.t || 'bills'
       renderTab(active)
     }
   }
-  renderTab('progress')
+  renderTab('bills')
 }
 
 async function renderTab(key) {
   const v = document.getElementById('admin-view')
   v.innerHTML = '<p>加载中...</p>'
   try {
-    if (key === 'progress') return renderProgress(v)
     if (key === 'dock_queue') return renderDockQueue(v) // ★ 新增
     if (key === 'bills') return renderBills(v)
     if (key === 'billing') return renderBillingAdmin(v) // ★ 新增财务对账
@@ -209,79 +205,6 @@ const ACTION_CN = {
 }
 
 // ================= 1. 提报进度 =================
-async function renderProgress(v) {
-  const { data } = await ctx.supabase.from('vendor_report_status').select('*')
-
-  const nowBj = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }))
-  const todayStr = nowBj.toISOString().slice(0, 10)
-  const startOfToday = new Date(todayStr + 'T00:00:00+08:00').toISOString()
-
-  const { data: qcs } = await ctx.supabase.from('qc_report').select('vendor_code').gte('created_at', startOfToday)
-  const qcSet = new Set((qcs || []).map(q => q.vendor_code))
-
-  v.innerHTML = `
-    <div class="row" style="margin-bottom:12px;">
-      <input id="p-search" placeholder="搜索厂编/名称" />
-      <select id="p-status">
-        <option value="">全部状态</option>
-        <option value="reported">今日已提报</option>
-        <option value="not">今日未提报</option>
-        <option value="nologin">今日未登录</option>
-        <option value="qc_uploaded">今日已传质检</option>
-        <option value="qc_missing">今日未传质检</option>
-      </select>
-    </div>
-    <div class="scroll">
-      <table>
-        <tr>
-          <th>厂编</th><th>厂商名称</th><th>仓库</th><th>联系人</th><th>手机</th>
-          <th>登录状态</th><th>今日提报</th><th>今日条数</th><th>今日质检</th><th>最后提报</th><th>最后活跃</th>
-        </tr>
-        <tbody id="p-body"></tbody>
-      </table>
-    </div>`
-
-  const render = () => {
-    const tbody = document.getElementById('p-body')
-    if (!tbody) return
-
-    const kw = (document.getElementById('p-search').value || '').toLowerCase()
-    const st = document.getElementById('p-status').value
-    let list = data || []
-    if (ctx.adminWarehouse) list = list.filter(r => r.warehouse_code === ctx.adminWarehouse)
-
-    if (kw) list = list.filter(r => (r.vendor_code || '').toLowerCase().includes(kw) || (r.vendor_name || '').toLowerCase().includes(kw))
-    if (st === 'reported') list = list.filter(r => r.reported_today)
-    if (st === 'not') list = list.filter(r => !r.reported_today)
-    if (st === 'nologin') list = list.filter(r => !r.logged_in_today)
-    if (st === 'qc_uploaded') list = list.filter(r => qcSet.has(r.vendor_code))
-    if (st === 'qc_missing') list = list.filter(r => !qcSet.has(r.vendor_code))
-
-    tbody.innerHTML = list.map(r => {
-      const hasQc = qcSet.has(r.vendor_code)
-      return `<tr>
-        <td>${r.vendor_code || ''}</td>
-        <td>${r.vendor_name || ''}</td>
-        <td>${r.warehouse_name || r.warehouse_code || ''}</td>
-        <td>${r.contact_name || ''}</td>
-        <td>${r.contact_phone || ''}</td>
-        <td>${r.login_status === '在线' ? '<span class="stat ok" style="background:#e6f4ff;color:#1677ff;">● 在线</span>' : r.login_status === '今日已登录' ? '<span class="stat ok">已登录</span>' : '<span class="stat no">未登录</span>'}</td>
-        <td>${r.reported_today ? '<span class="stat ok">已提报</span>' : '<span class="stat no">未提报</span>'}</td>
-        <td>${r.today_count || 0}</td>
-        <td>${hasQc ? '<span class="stat ok" style="background:#e6f4ff;color:#1677ff;border:1px solid #91caff;">✅ 已传</span>' : '<span class="stat no" style="background:#f5f5f5;color:#999;border:1px solid #ddd;">❌ 未传</span>'}</td>
-        <td>${r.last_report_at ? new Date(r.last_report_at).toLocaleString() : '-'}</td>
-        <td>${r.last_active_at ? new Date(r.last_active_at).toLocaleString() : '-'}</td>
-      </tr>`
-    }).join('') || '<tr><td colspan="11" style="text-align:center;color:#999;">无数据</td></tr>'
-  }
-
-  const searchEl = document.getElementById('p-search')
-  const statusEl = document.getElementById('p-status')
-  if (searchEl) searchEl.oninput = render
-  if (statusEl) statusEl.onchange = render
-  render()
-}
-
 // ================= 2. 单据管理 =================
 async function renderBills(v) {
   const { data: whsRaw } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
