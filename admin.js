@@ -5083,7 +5083,7 @@ async function renderDockQueue(v) {
       const wh = ctx.adminWarehouse || ''
       window.open('./dock.html' + (wh ? '?wh=' + encodeURIComponent(wh) : ''), '_blank')
     }
-    document.getElementById('btn-push-next').onclick = () => pushNext(null)
+    document.getElementById('btn-push-next').onclick = () => pushNext(ctx.adminWarehouse || null)
 
     v.querySelectorAll('button[data-act]').forEach(b => {
       b.onclick = () => {
