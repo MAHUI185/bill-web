@@ -547,7 +547,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js')
+      const mod = await import('./admin.js?v=20261210')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -669,6 +669,28 @@ function calcCountdown(range) {
   if (nowSec < startSec) return { text: `距开始还有 ${fmt(startSec - nowSec)}`, bg: 'linear-gradient(135deg,#fff7e6 0%,#fff1b8 100%)', border: '#ffd591', color: '#d46b08' }
   if (nowSec < endSec) return { text: `距截止还有 ${fmt(endSec - nowSec)}`, bg: 'linear-gradient(135deg,#f6ffed 0%,#e6f4ff 100%)', border: '#b7eb8f', color: '#389e0d' }
   return { text: '今日预约已截止', bg: 'linear-gradient(135deg,#fff2f0 0%,#ffccc7 100%)', border: '#ffa39e', color: '#cf1322' }
+}
+
+async function startMainCountdown(vendorCode, warehouseCode) {
+  if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null }
+  const wrap = document.getElementById('main-countdown')
+  if (!wrap) return
+  let range = '07:00-15:00'
+  try {
+    const r = await loadDeadlineRange(vendorCode, warehouseCode)
+    if (r?.range) range = r.range
+  } catch (e) { /* 使用默认时间段 */ }
+  wrap.style.display = 'block'
+
+  function tick() {
+    const c = calcCountdown(range)
+    const inner = document.getElementById('main-countdown-inner')
+    const textEl = document.getElementById('main-countdown-text')
+    if (inner) { inner.style.background = c.bg; inner.style.borderColor = c.border; inner.style.color = c.color }
+    if (textEl) textEl.textContent = c.text
+  }
+  tick()
+  countdownTimer = setInterval(tick, 1000)
 }
 
 // ================= 填报 =================
@@ -954,6 +976,7 @@ function renderWalkin(view) {
   document.getElementById('btn-walkin-page').onclick = () => {
     openWalkinModal(currentProfile?.vendor_code || '', ordered)
   }
+  startMainCountdown(currentProfile?.vendor_code || '', selectedVendorWh)
 }
 
 async function renderFill(view) {
@@ -2963,7 +2986,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js')
+        const mod = await import('./admin.js?v=20261210')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
