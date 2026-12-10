@@ -4928,13 +4928,14 @@ async function renderDockQueue(v) {
   async function loadData() {
     v.innerHTML = '<p style="color:#999;">加载中...</p>'
     const [statsRes, listRes] = await Promise.all([
-      ctx.supabase.rpc('get_receive_stats', { p_date: currentDate }),
+      ctx.supabase.rpc('get_receive_stats', { p_date: currentDate, p_warehouse: ctx.adminWarehouse || null }),
       ctx.supabase.rpc('get_receive_progress', {
         p_date: currentDate,
         p_search: keyword || null,
         p_status: statusFilter === 'all' ? null : statusFilter,
         p_limit: pageSize,
-        p_offset: page * pageSize
+        p_offset: page * pageSize,
+        p_warehouse: ctx.adminWarehouse || null
       })
     ])
 
