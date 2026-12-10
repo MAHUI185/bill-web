@@ -102,7 +102,7 @@
     }
     let data, error;
     try {
-      const res = await sb.rpc('get_dock_board', { p_warehouse: boardWh, p_token: boardKey });
+      const res = await sb.rpc('get_dock_board_wh', { p_warehouse: boardWh, p_token: boardKey });
       data = res.data; error = res.error;
     } catch (e) {
       document.getElementById('err').innerText = '网络异常，重试中...';
