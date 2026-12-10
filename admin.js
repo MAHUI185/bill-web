@@ -3961,10 +3961,37 @@ async function renderBypass(v) {
 
 // ================= 7. 日志 =================
 async function renderLogs(v) {
-  const { data: ops } = await ctx.supabase.from('operation_log').select('*').order('id', { ascending: false }).limit(200)
-  const { data: edits } = await ctx.supabase.from('vendor_edit_log').select('*').order('id', { ascending: false }).limit(200)
+  const { data: whRows } = await ctx.supabase.from('warehouse')
+    .select('warehouse_code, warehouse_name').eq('status', 1).order('warehouse_code')
+  const whName = new Map((whRows || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
+  let logWh = ctx.adminWarehouse || ''
+  const accessible = new Set(
+    ctx.adminWhs && ctx.adminWhs.length ? ctx.adminWhs : (whRows || []).map(w => w.warehouse_code)
+  )
+  const whOptions = (whRows || []).filter(w => isSuper() || accessible.has(w.warehouse_code))
+
+  let opsQuery = ctx.supabase.from('operation_log').select('*').order('id', { ascending: false }).limit(200)
+  if (logWh) opsQuery = opsQuery.eq('warehouse_code', logWh)
+  const { data: ops } = await opsQuery
+
+  let editsQuery = ctx.supabase.from('vendor_edit_log').select('*').order('id', { ascending: false }).limit(200)
+  if (logWh) {
+    const { data: vwCodes } = await ctx.supabase.from('vendor_warehouse')
+      .select('vendor_code').eq('warehouse_code', logWh)
+    const codes = Array.from(new Set((vwCodes || []).map(x => x.vendor_code).filter(Boolean)))
+    editsQuery = codes.length ? editsQuery.in('vendor_code', codes) : null
+  }
+  const edits = editsQuery ? ((await editsQuery).data || []) : []
 
   v.innerHTML = `
+    <div class="row" style="margin-bottom:12px;align-items:center;">
+      <label style="flex:0 0 auto;">仓库</label>
+      <select id="log-wh" style="flex:0 0 240px;margin:0;">
+        ${isSuper() ? `<option value="">全部仓库</option>` : ''}
+        ${whOptions.map(w => `<option value="${w.warehouse_code}" ${w.warehouse_code === logWh ? 'selected' : ''}>${w.warehouse_name || w.warehouse_code}</option>`).join('')}
+      </select>
+      <span style="font-size:12px;color:#999;">切换仓库后，各日志按所选仓库过滤</span>
+    </div>
     <div class="tabs" id="log-tabs">
       <button data-t="op" class="active">操作日志</button>
       <button data-t="edit">厂商修改记录</button>
@@ -3974,18 +4001,27 @@ async function renderLogs(v) {
     </div>
     <div id="log-view"></div>`
 
+  document.getElementById('log-wh').onchange = (e) => {
+    ctx.adminWarehouse = e.target.value
+    localStorage.setItem('admin_wh', ctx.adminWarehouse)
+    const hdr = document.getElementById('admin-wh')
+    if (hdr) hdr.value = ctx.adminWarehouse
+    renderLogs(v)
+  }
+
   const renderOp = () => {
     document.getElementById('log-view').innerHTML = `
       <div class="scroll">
         <table>
-          <tr><th>操作时间</th><th>操作用户</th><th>操作动作</th><th>目标对象</th><th>详细内容</th></tr>
+          <tr><th>操作时间</th><th>仓库</th><th>操作用户</th><th>操作动作</th><th>目标对象</th><th>详细内容</th></tr>
           <tbody>${(ops||[]).map(r=>`<tr>
             <td>${new Date(r.created_at).toLocaleString()}</td>
+            <td>${r.warehouse_code ? (whName.get(r.warehouse_code) || r.warehouse_code) : '全部'}</td>
             <td>${r.operator_name||''}</td>
             <td>${ACTION_CN[r.action] || r.action || ''}</td>
             <td>${r.target||''}</td>
             <td><button class="small secondary" data-detail="${r.id}">查看详情</button></td>
-          </tr>`).join('') || '<tr><td colspan="5">暂无数据</td></tr>'}</tbody>
+          </tr>`).join('') || '<tr><td colspan="6">暂无数据</td></tr>'}</tbody>
         </table>
       </div>
       <div id="log-detail-panel"></div>`
@@ -3999,7 +4035,7 @@ async function renderLogs(v) {
         let html = `<div class="card" style="margin-top:12px;border:2px solid #1677ff;">
           <h2>日志详情 · ${ACTION_CN[r.action] || r.action}</h2>
           <p style="font-size:13px;color:#666;margin-bottom:8px;">
-            操作用户：${r.operator_name||''} ｜ 目标对象：${r.target||''} ｜ 操作时间：${new Date(r.created_at).toLocaleString()}
+            操作用户：${r.operator_name||''} ｜ 仓库：${r.warehouse_code ? (whName.get(r.warehouse_code) || r.warehouse_code) : '全部'} ｜ 目标对象：${r.target||''} ｜ 操作时间：${new Date(r.created_at).toLocaleString()}
           </p>`
 
         if (Array.isArray(d.success_list) || Array.isArray(d.failed_list)) {
@@ -4090,6 +4126,7 @@ async function renderLogs(v) {
       tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#999;">加载中...</td></tr>'
 
       let q = ctx.supabase.from('export_batch_detail').select('*', { count: 'exact' })
+      if (logWh) q = q.eq('warehouse_code', logWh)
       if (keyword) {
         q = q.or(`batch_no.ilike.%${keyword}%,warehouse_code.ilike.%${keyword}%`)
       }
@@ -4141,8 +4178,16 @@ async function renderLogs(v) {
   const renderQueueLog = async () => {
     const el = document.getElementById('log-view')
     el.innerHTML = '<p style="color:#999;">加载中...</p>'
-    const { data, error } = await ctx.supabase.from('dock_queue_log')
+    let q = ctx.supabase.from('dock_queue_log')
       .select('*').order('created_at', { ascending: false }).limit(200)
+    if (logWh) {
+      const { data: bos } = await ctx.supabase.from('bill_order')
+        .select('appointment_code').eq('warehouse_code', logWh)
+        .not('appointment_code', 'is', null).order('id', { ascending: false }).limit(1000)
+      const codes = Array.from(new Set((bos || []).map(x => x.appointment_code).filter(Boolean)))
+      q = q.in('appointment_code', codes.length ? codes : ['__none__'])
+    }
+    const { data, error } = await q
     if (error) {
       el.innerHTML = `<p style="color:#cf1322;">加载失败：${error.message}</p>`
       return
@@ -4760,6 +4805,17 @@ async function renderAnnouncements(v) {
   const { data: anns } = await ctx.supabase.from('announcement').select('*').order('id', { ascending: false })
   const { count: totalUsers } = await ctx.supabase.from('vendor_profile').select('*', { count: 'exact', head: true }).in('account_type', ['vendor', 'logistics']).eq('status', 1)
   const { data: allReads } = await ctx.supabase.from('announcement_read').select('announcement_id, vendor_code')
+  const { data: annWhs } = await ctx.supabase.from('warehouse')
+    .select('warehouse_code, warehouse_name').eq('status', 1).order('warehouse_code')
+  const annWhLabel = new Map((annWhs || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
+  const { data: annVendors } = await ctx.supabase.from('vendor_warehouse').select('vendor_id, warehouse_code')
+  const { data: annActive } = await ctx.supabase.from('vendor_profile')
+    .select('id').in('account_type', ['vendor', 'logistics']).eq('status', 1)
+  const annActiveSet = new Set((annActive || []).map(x => x.id))
+  const whUserCount = {}
+  ;(annVendors || []).forEach(r => {
+    if (annActiveSet.has(r.vendor_id)) whUserCount[r.warehouse_code] = (whUserCount[r.warehouse_code] || 0) + 1
+  })
 
   const readMap = {}
   ;(allReads || []).forEach(r => {
@@ -4770,6 +4826,15 @@ async function renderAnnouncements(v) {
     <div class="card" style="box-shadow:none;padding:0 0 16px;">
       <h2>发布新公告</h2>
       <div id="ann-msg"></div>
+      <div class="row" style="margin-bottom:12px;">
+        <div style="flex:1;">
+          <label>公告范围 *</label>
+          <select id="ann-wh">
+            <option value="">全部仓库</option>
+            ${(annWhs || []).map(w => `<option value="${w.warehouse_code}">${w.warehouse_name || w.warehouse_code}</option>`).join('')}
+          </select>
+        </div>
+      </div>
       <input id="ann-title" placeholder="公告标题 *" style="width:100%;margin-bottom:12px;" />
       <textarea id="ann-content" placeholder="公告内容 *" rows="4" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:4px;font-family:inherit;margin-bottom:12px;resize:vertical;"></textarea>
       <button id="btn-publish-ann" style="background:#1677ff;color:#fff;">发布公告</button>
@@ -4778,21 +4843,23 @@ async function renderAnnouncements(v) {
       <h2>历史公告列表</h2>
       <div class="scroll">
         <table>
-          <tr><th>发布时间</th><th>标题</th><th>状态</th><th>已读统计</th><th>操作</th></tr>
+          <tr><th>发布时间</th><th>公告范围</th><th>标题</th><th>状态</th><th>已读统计</th><th>操作</th></tr>
           <tbody>${(anns||[]).map(a => {
             const readCount = (readMap[a.id] || []).length
             const isActive = a.status === 'active'
+            const target = a.warehouse_code ? (whUserCount[a.warehouse_code] || 0) : (totalUsers || 0)
             return `<tr>
               <td>${new Date(a.created_at).toLocaleString()}</td>
+              <td>${a.warehouse_code ? (annWhLabel.get(a.warehouse_code) || a.warehouse_code) : '全部仓库'}</td>
               <td>${a.title}</td>
               <td>${isActive ? '<span class="stat ok">生效中</span>' : '<span class="stat no" style="background:#f5f5f5;color:#999;">已下线</span>'}</td>
-              <td>${readCount} / ${totalUsers || 0} 人</td>
+              <td>${readCount} / ${target} 人</td>
               <td>
                 <button class="small secondary" data-view="${a.id}" data-title="${a.title}">已读名单</button>
                 ${isActive ? `<button class="small danger" data-del="${a.id}">下线</button>` : ''}
               </td>
             </tr>`
-          }).join('') || '<tr><td colspan="5" style="text-align:center;color:#999;">暂无公告</td></tr>'}</tbody>
+          }).join('') || '<tr><td colspan="6" style="text-align:center;color:#999;">暂无公告</td></tr>'}</tbody>
         </table>
       </div>
     </div>
@@ -4806,13 +4873,14 @@ async function renderAnnouncements(v) {
     if (!title || !content) return msgEl.innerHTML = ctx.msg('标题和内容为必填', false)
     
     msgEl.innerHTML = ctx.msg('发布中...', true)
+    const annWh = document.getElementById('ann-wh')?.value || ''
     const { error } = await ctx.supabase.from('announcement').insert({
-      title, content, created_by: ctx.operatorName
+      title, content, created_by: ctx.operatorName, warehouse_code: annWh || null
     })
     
     if (error) return msgEl.innerHTML = ctx.msg(ctx.translateError(error.message), false)
     
-    await logOp('publish_announcement', '发布公告 ' + title)
+    await logOp('publish_announcement', '发布公告 ' + title, { warehouse_code: annWh || null })
     msgEl.innerHTML = ctx.msg('发布成功', true)
     setTimeout(() => renderTab('ann'), 800)
   }

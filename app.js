@@ -547,7 +547,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261210c')
+      const mod = await import('./admin.js?v=20261210d')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -2996,7 +2996,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261210c')
+        const mod = await import('./admin.js?v=20261210d')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
@@ -3372,13 +3372,18 @@ async function checkAnnouncements() {
     
     if (!anns || !anns.length) return
 
+    // 只显示全部仓库公告或当前厂商所属仓库的公告
+    const myWhCodes = (Array.isArray(vendorWarehouses) ? vendorWarehouses : []).map(w => w.warehouse_code)
+    const visibleAnns = anns.filter(a => !a.warehouse_code || !myWhCodes.length || myWhCodes.includes(a.warehouse_code))
+    if (!visibleAnns.length) return
+
     // 2. 查我读过的公告
     const { data: reads } = await supabase.from('announcement_read')
       .select('announcement_id')
       .eq('user_id', currentUser.id)
       
     const readIds = new Set((reads || []).map(r => r.announcement_id))
-    const unreadAnns = anns.filter(a => !readIds.has(a.id))
+    const unreadAnns = visibleAnns.filter(a => !readIds.has(a.id))
 
     if (!unreadAnns.length) return
 
