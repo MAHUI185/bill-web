@@ -1773,7 +1773,7 @@ async function renderVendors(v) {
 
   const { data: vws } = await ctx.supabase.from('vendor_warehouse').select('*')
   const vwMap = {}
-  ;(vws||[]).forEach(x => { (vwMap[x.vendor_id] ||= []).push(x.warehouse_code) })
+  ;(vws||[]).forEach(x => { (vwMap[x.vendor_id] ||= []).push({ code: x.warehouse_code, features: x.features || [] }) })
 
   v.innerHTML = `
     <div class="card" style="box-shadow:none;padding:0 0 16px;">
@@ -1833,7 +1833,7 @@ async function renderVendors(v) {
   const renderVendorTable = () => {
     const kw = keyword.toLowerCase().trim()
     const filtered = vps.filter(p => {
-      const whsStr = (vwMap[p.id] || []).join(', ').toLowerCase()
+      const whsStr = (vwMap[p.id] || []).map(x => x.code).join(', ').toLowerCase()
       const matchCode = (p.vendor_code || '').toLowerCase().includes(kw)
       const matchName = (p.vendor_name || '').toLowerCase().includes(kw)
       const matchContact = (p.contact_name || '').toLowerCase().includes(kw)
@@ -1856,7 +1856,7 @@ async function renderVendors(v) {
       <td>${p.vendor_name||''}</td>
       <td>${p.contact_name||''}</td>
       <td>${p.contact_phone||''}</td>
-      <td>${(vwMap[p.id]||[]).join(', ')||'-'}</td>
+      <td>${(vwMap[p.id]||[]).map(x => x.code).join(', ')||'-'}</td>
       <td>${p.status===1?'<span class="stat ok">启用</span>':'<span class="stat no">禁用</span>'}</td>
       <td>
         <button class="small secondary" data-act="edit" data-id="${p.id}">修改</button>
@@ -1954,25 +1954,95 @@ async function renderVendors(v) {
 
         if (act === 'grant') {
           const code = b.dataset.code
-          const cur = (vwMap[id]||[]).join(',')
-          const input = prompt(`输入授权仓库代码（逗号分隔），当前：${cur}`, cur)
-          if (input === null) return
-          const codes = input.split(',').map(s => s.trim()).filter(Boolean)
-          const { data: { session } } = await ctx.supabase.auth.getSession()
-          const res = await safeFetch(`/functions/v1/grant-warehouse`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${session.access_token}`
-            },
-            body: JSON.stringify({ vendor_id: id, vendor_code: code, warehouse_codes: codes })
+          const current = vwMap[id] || []
+          const FEATURES = [
+            ['fill', '入库/出库填报'],
+            ['walkin', '越库排队'],
+            ['checkin', '到仓信息'],
+            ['bills', '我的单据'],
+            ['products', '商品资料'],
+            ['qc', '质检报告'],
+            ['billing', '我的对账']
+          ]
+          const modal = document.createElement('div')
+          modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
+          const rows = (whs || []).map(w => {
+            const ex = current.find(x => x.code === w.warehouse_code)
+            const checked = !!ex
+            const feats = (ex && ex.features && ex.features.length) ? ex.features : ['checkin']
+            return `<div style="border:1px solid #eee;border-radius:8px;padding:10px;margin-bottom:8px;">
+              <label style="display:flex;align-items:center;gap:6px;font-weight:600;">
+                <input type="checkbox" class="gv-wh" value="${w.warehouse_code}" ${checked ? 'checked' : ''} />
+                ${w.warehouse_code} ${w.warehouse_name || ''}
+              </label>
+              <div class="gv-feats" data-wh="${w.warehouse_code}" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;padding-left:22px;${checked ? '' : 'opacity:.4;pointer-events:none;'}">
+                ${FEATURES.map(([k, label]) => `<label style="font-size:13px;color:#555;display:flex;align-items:center;gap:4px;">
+                  <input type="checkbox" class="gv-feat" data-wh="${w.warehouse_code}" value="${k}" ${feats.includes(k) ? 'checked' : ''} /> ${label}
+                </label>`).join('')}
+              </div>
+            </div>`
+          }).join('')
+          modal.innerHTML = `
+            <div style="background:#fff;border-radius:12px;padding:22px;width:640px;max-width:100%;max-height:90vh;display:flex;flex-direction:column;">
+              <h3 style="margin-bottom:6px;">授权仓库与功能 · ${code}</h3>
+              <p style="font-size:13px;color:#666;margin-bottom:12px;">勾选仓库后再选该仓开放的功能；新授权默认只开「到仓信息」。</p>
+              <div style="overflow:auto;flex:1;">${rows || '<p style="color:#999;">暂无仓库</p>'}</div>
+              <div id="gv-msg" style="color:#cf1322;font-size:13px;margin-top:8px;"></div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+                <button class="secondary" id="gv-cancel">取消</button>
+                <button id="gv-save">保存</button>
+              </div>
+            </div>`
+          document.body.appendChild(modal)
+          modal.querySelectorAll('.gv-wh').forEach(cb => {
+            cb.onchange = () => {
+              const box = modal.querySelector(`.gv-feats[data-wh="${cb.value}"]`)
+              if (!box) return
+              box.style.opacity = cb.checked ? '1' : '.4'
+              box.style.pointerEvents = cb.checked ? 'auto' : 'none'
+            }
           })
-          if (res.ok) {
-            await logOp('grant_vendor_warehouse', '厂商 ' + code, { warehouse_codes: codes })
-            alert('授权成功')
-            renderTab('vendors')
-          } else {
-            alert('授权失败，请重试')
+          modal.querySelector('#gv-cancel').onclick = () => modal.remove()
+          modal.querySelector('#gv-save').onclick = async () => {
+            const m = modal.querySelector('#gv-msg')
+            const codes = []
+            const features = {}
+            modal.querySelectorAll('.gv-wh:checked').forEach(cb => {
+              const wh = cb.value
+              codes.push(wh)
+              const feats = Array.from(modal.querySelectorAll(`.gv-feat[data-wh="${wh}"]:checked`)).map(x => x.value)
+              features[wh] = feats.length ? feats : ['checkin']
+            })
+            if (!codes.length) { m.innerText = '请至少选择一个仓库'; return }
+            const btn = modal.querySelector('#gv-save')
+            btn.disabled = true
+            btn.innerText = '保存中...'
+            const { data: { session } } = await ctx.supabase.auth.getSession()
+            try {
+              const res = await safeFetch(`/functions/v1/grant-warehouse`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({ vendor_id: id, vendor_code: code, warehouse_codes: codes, features })
+              })
+              if (!res.ok) {
+                const j = await res.json().catch(() => ({}))
+                m.innerText = '授权失败：' + (j.error || res.status)
+                btn.disabled = false
+                btn.innerText = '保存'
+                return
+              }
+              await logOp('grant_vendor_warehouse', '厂商 ' + code, { warehouse_codes: codes, features })
+              modal.remove()
+              alert('授权成功')
+              renderTab('vendors')
+            } catch (e) {
+              m.innerText = '授权失败：' + (e.message || e)
+              btn.disabled = false
+              btn.innerText = '保存'
+            }
           }
           return
         }
