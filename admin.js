@@ -1992,7 +1992,9 @@ async function renderVendors(v) {
           const rows = (whs || []).map(w => {
             const ex = current.find(x => x.code === w.warehouse_code)
             const checked = !!ex
-            const feats = (ex && ex.features && ex.features.length) ? ex.features : ['checkin']
+            const feats = (ex && ex.features && ex.features.length)
+              ? ex.features
+              : (w.default_features && w.default_features.length ? w.default_features : ['checkin'])
             return `<div style="border:1px solid #eee;border-radius:8px;padding:10px;margin-bottom:8px;">
               <label style="display:flex;align-items:center;gap:6px;font-weight:600;">
                 <input type="checkbox" class="gv-wh" value="${w.warehouse_code}" ${checked ? 'checked' : ''} />
@@ -2172,6 +2174,22 @@ async function renderVendors(v) {
     } else {
       document.getElementById('vendor-msg').innerHTML = ctx.msg(ctx.translateError(json.error), false)
     }
+  }
+
+  const whDefaults = new Map((whs || []).map(w => [w.warehouse_code, w.default_features || ['checkin']]))
+  const applyBatchDefaults = () => {
+    const sel = document.getElementById('batch-wh')
+    const codes = Array.from(sel?.selectedOptions || []).map(o => o.value)
+    if (codes.length !== 1) return
+    const defs = whDefaults.get(codes[0]) || ['checkin']
+    document.querySelectorAll('.batch-feat').forEach(cb => {
+      cb.checked = defs.includes(cb.value)
+    })
+  }
+  const batchWhEl = document.getElementById('batch-wh')
+  if (batchWhEl) {
+    batchWhEl.onchange = applyBatchDefaults
+    if (Array.from(batchWhEl.selectedOptions).length === 1) applyBatchDefaults()
   }
 
   const btnBatchImport = document.getElementById('btn-batch-import')
