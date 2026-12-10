@@ -1807,8 +1807,25 @@ async function renderVendors(v) {
           <input id="batch-file" type="file" accept=".xlsx,.xls" />
         </div>
       </div>
+      <div class="row" style="margin-top:8px;align-items:flex-start;">
+        <div style="flex:1;">
+          <label>授权仓库（可多选）*</label>
+          <select id="batch-wh" multiple style="height:88px;width:100%;">
+            ${(whs||[]).map(w=>`<option value="${w.warehouse_code}" ${(whs||[]).length===1?'selected':''}>${w.warehouse_name || w.warehouse_code}</option>`).join('')}
+          </select>
+        </div>
+        <div style="flex:1;">
+          <label>开放功能</label>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:13px;color:#555;padding-top:6px;">
+            ${[['fill','入库/出库填报'],['walkin','越库排队'],['checkin','到仓信息'],['bills','我的单据'],['products','商品资料'],['qc','质检报告'],['billing','我的对账']].map(([k,label]) => `
+              <label style="display:flex;align-items:center;gap:4px;">
+                <input type="checkbox" class="batch-feat" value="${k}" checked /> ${label}
+              </label>`).join('')}
+          </div>
+        </div>
+      </div>
       <p style="font-size:12px;color:#666;margin:8px 0;">
-        统一初始密码：<strong>888888</strong>；授权仓库：<strong>2608</strong>
+        统一初始密码：<strong>888888</strong>；授权仓库和功能按上面选择批量写入，导入后仍可单独调整。
       </p>
       <button id="btn-batch-import">开始批量导入</button>
       <div id="batch-msg"></div>
@@ -2210,7 +2227,24 @@ async function renderVendors(v) {
       `
 
       document.getElementById('btn-batch-confirm').onclick = async () => {
-        if (!confirm(`确定导入 ${list.length} 个厂商？\n\n统一密码：888888\n授权仓库：2608`)) return
+        const whSel = document.getElementById('batch-wh')
+        const warehouseCodes = Array.from(whSel?.selectedOptions || []).map(o => o.value)
+        const featureCodes = Array.from(document.querySelectorAll('.batch-feat:checked')).map(x => x.value)
+        const featureLabels = {
+          fill: '入库/出库填报', walkin: '越库排队', checkin: '到仓信息',
+          bills: '我的单据', products: '商品资料', qc: '质检报告', billing: '我的对账'
+        }
+
+        if (!warehouseCodes.length) {
+          msgEl.innerHTML = ctx.msg('请选择授权仓库', false)
+          return
+        }
+        if (!featureCodes.length) {
+          msgEl.innerHTML = ctx.msg('请至少选择一个功能', false)
+          return
+        }
+
+        if (!confirm(`确定导入 ${list.length} 个厂商？\n\n统一密码：888888\n授权仓库：${warehouseCodes.join('、')}\n功能：${featureCodes.map(k => featureLabels[k] || k).join('、')}`)) return
 
         msgEl.innerHTML = ctx.msg(`导入中（0 / ${list.length}）...`, true)
         previewEl.innerHTML = ''
@@ -2235,7 +2269,8 @@ async function renderVendors(v) {
                 contact_name: item.contact_name,
                 contact_phone: item.contact_phone,
                 password: '888888',
-                warehouse_codes: ['2608']
+                warehouse_codes: warehouseCodes,
+                features: featureCodes
               })
             })
             const json = await res.json()
@@ -2250,6 +2285,8 @@ async function renderVendors(v) {
           total: list.length,
           success: success.length,
           failed: failed.length,
+          warehouse_codes: warehouseCodes,
+          features: featureCodes,
           success_list: success.map(x => x.vendor_code),
           failed_list: failed.map(x => ({ vendor_code: x.vendor_code, error: x.error }))
         })
