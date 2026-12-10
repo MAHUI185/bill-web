@@ -63,6 +63,7 @@ export async function renderAdmin(view, context) {
   } else {
     ctx.adminWarehouse = adminWhs.some(w => w.warehouse_code === savedWh) ? savedWh : (adminWhs[0]?.warehouse_code || '')
   }
+  ctx.adminWhs = adminWhs.map(w => w.warehouse_code)
 
   let menuHtml = ''
   if (context.currentRole === 'super_admin') {
@@ -99,8 +100,8 @@ export async function renderAdmin(view, context) {
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
         <h2 style="margin:0;">管理后台</h2>
         <div style="display:flex; gap:8px; align-items:center;">
-          ${adminWhs.length ? `<select id="admin-wh" title="当前仓库" style="margin:0;min-width:150px;">
-            ${context.currentRole === 'super_admin' ? `<option value="" ${!ctx.adminWarehouse ? 'selected' : ''}>全部仓库</option>` : ''}
+          ${adminWhs.length && (isSuper() || adminWhs.length > 1) ? `<select id="admin-wh" title="当前仓库" style="margin:0;min-width:150px;">
+            ${isSuper() ? `<option value="" ${!ctx.adminWarehouse ? 'selected' : ''}>全部仓库</option>` : ''}
             ${adminWhs.map(w => `<option value="${w.warehouse_code}" ${ctx.adminWarehouse === w.warehouse_code ? 'selected' : ''}>${w.warehouse_name || w.warehouse_code}</option>`).join('')}
           </select>` : ''}
           <button class="secondary" id="btn-goto-fill">去代报数据</button>
@@ -160,6 +161,19 @@ async function renderTab(key) {
 
 function isSuper() {
   return ctx.currentRole === 'super_admin'
+}
+
+// 普通管理员只允许看到自己授权仓库
+function accessibleWhs(list) {
+  const arr = list || []
+  if (isSuper()) return arr
+  const allowed = new Set(ctx.adminWhs || [])
+  return arr.filter(w => allowed.has(w.warehouse_code))
+}
+
+// 只有一个授权仓时不需要再点选
+function singleWhStyle(list) {
+  return (list && list.length === 1) ? 'display:none;' : ''
 }
 
 async function logOp(action, target, detail = {}) {
@@ -270,7 +284,8 @@ async function renderProgress(v) {
 
 // ================= 2. 单据管理 =================
 async function renderBills(v) {
-  const { data: whs } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const { data: whsRaw } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const whs = accessibleWhs(whsRaw)
   const { data: vendors } = await ctx.supabase.from('vendor_profile').select('vendor_code, vendor_name').eq('account_type', 'vendor')
   const vMap = {}
   ;(vendors || []).forEach(x => { vMap[x.vendor_code] = x.vendor_name })
@@ -280,7 +295,7 @@ async function renderBills(v) {
       <div class="card" style="box-shadow:none; margin:0; padding:16px;">
         <h2 style="margin-bottom:12px; font-size:16px;">导出 WMS 模板</h2>
         <div style="display:flex; gap:12px; margin-bottom:12px; align-items:center; flex-wrap:wrap;">
-          <select id="exp-wh" style="flex:1; min-width:120px; margin:0;">
+          <select id="exp-wh" style="flex:1; min-width:120px; margin:0;${singleWhStyle(whs)}">
             ${(whs||[]).map(w=>`<option value="${w.warehouse_code}">${w.warehouse_name}</option>`).join('')}
           </select>
           <input id="exp-start" type="date" style="flex:1; min-width:130px; margin:0;" />
@@ -1759,7 +1774,8 @@ async function renderQCAdmin(v) {
 
 // ================= 4. 厂商管理 =================
 async function renderVendors(v) {
-  const { data: whs } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const { data: whsRaw } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const whs = accessibleWhs(whsRaw)
   const { data: vpsRaw } = await ctx.supabase.from('vendor_profile')
     .select('*')
     .eq('account_type', 'vendor')
@@ -1786,8 +1802,8 @@ async function renderVendors(v) {
         <input id="v-pwd" placeholder="初始密码 *" />
       </div>
       <div class="row">
-        <select id="v-wh" multiple style="height:80px;">
-          ${(whs||[]).map(w=>`<option value="${w.warehouse_code}">${w.warehouse_name}</option>`).join('')}
+        <select id="v-wh" multiple style="height:80px;${singleWhStyle(whs)}">
+          ${(whs||[]).map(w=>`<option value="${w.warehouse_code}" ${whs.length === 1 ? 'selected' : ''}>${w.warehouse_name}</option>`).join('')}
         </select>
       </div>
       <button id="btn-create-vendor">创建厂商</button>
@@ -2903,7 +2919,7 @@ async function renderDockMaster(v) {
     <div class="card" style="box-shadow:none;padding:16px;margin-bottom:16px;">
       <h2>新增码头</h2>
       <div class="row" style="margin-bottom:12px;">
-        <select id="dm-wh" style="flex:1;">
+        <select id="dm-wh" style="flex:1;${singleWhStyle(whs)}">
           ${(whs || []).map(w => `<option value="${w.warehouse_code}">${w.warehouse_name || w.warehouse_code}</option>`).join('')}
         </select>
         <input id="dm-name" placeholder="码头名称，如 1号冷冻口" style="flex:1;" />
@@ -3249,7 +3265,8 @@ async function renderWh(v) {
 
 // ===== 6.2 门店 =====
 async function renderStore(v) {
-  const { data: whs } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const { data: whsRaw } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const whs = accessibleWhs(whsRaw)
   const { data } = await ctx.supabase.from('store_config_detail').select('*')
 
   let currentPage = 0
@@ -3259,8 +3276,8 @@ async function renderStore(v) {
   v.innerHTML = `
     <div class="card" style="box-shadow:none; padding:16px;">
       <div class="row" style="margin-bottom:12px;">
-        <select id="s-wh" style="flex:1; margin:0;">
-          <option value="">全部仓库</option>
+        <select id="s-wh" style="flex:1; margin:0;${singleWhStyle(whs)}">
+          ${isSuper() ? '<option value="">全部仓库</option>' : ''}
           ${(whs||[]).map(w=>`<option value="${w.warehouse_code}">${w.warehouse_name}</option>`).join('')}
         </select>
         <input id="s-search" placeholder="搜索门店代码/名称" style="flex:2; margin:0;" value="${keyword}" />
@@ -3366,13 +3383,14 @@ async function renderStore(v) {
 
 // ===== 6.3 商品主数据 =====
 async function renderProduct(v) {
-  const { data: whs } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const { data: whsRaw } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const whs = accessibleWhs(whsRaw)
 
   v.innerHTML = `
     <div class="card" style="box-shadow:none;padding:0 0 16px;">
       <h2>Excel 导入商品主数据</h2>
       <div class="row">
-        <select id="p-wh">${(whs||[]).map(w=>`<option value="${w.warehouse_code}">${w.warehouse_name}</option>`).join('')}</select>
+        <select id="p-wh" style="${singleWhStyle(whs)}">${(whs||[]).map(w=>`<option value="${w.warehouse_code}">${w.warehouse_name}</option>`).join('')}</select>
         <input id="p-file" type="file" accept=".xlsx,.xls" />
         <button id="btn-p-import">导入</button>
       </div>
@@ -4743,7 +4761,8 @@ async function renderAnnouncements(v) {
 
 // ===== 6.7 月台产能配置 =====
 async function renderDockCapacity(v) {
-  const { data: whs } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const { data: whsRaw } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
+  const whs = accessibleWhs(whsRaw)
   const { data: list } = await ctx.supabase.from('dock_capacity').select('*').order('warehouse_code').order('start_time')
 
   const hhmm = (t) => {
@@ -4755,7 +4774,7 @@ async function renderDockCapacity(v) {
     <div class="card" style="box-shadow:none;padding:16px; margin-bottom:16px;">
       <h2>新增月台产能配置</h2>
       <div class="row" style="margin-bottom:12px;">
-        <select id="dk-wh" style="flex:1;">
+        <select id="dk-wh" style="flex:1;${singleWhStyle(whs)}">
           ${(whs||[]).map(w=>`<option value="${w.warehouse_code}">${w.warehouse_name}</option>`).join('')}
         </select>
         <select id="dk-daytype" style="flex:1;">
@@ -4886,8 +4905,9 @@ async function logQueueAction(action, key, code, dock) {
 }
 
 async function openDockManager() {
-  const { data: whs } = await ctx.supabase.from('warehouse')
+  const { data: whsRaw } = await ctx.supabase.from('warehouse')
     .select('warehouse_code, warehouse_name').order('warehouse_code')
+  const whs = accessibleWhs(whsRaw)
   const { data: docks } = await ctx.supabase.from('dock')
     .select('*').order('warehouse_code').order('sort_order')
 
@@ -4900,7 +4920,7 @@ async function openDockManager() {
         <button class="secondary small" id="dm-close">关闭</button>
       </div>
       <div class="row" style="margin-bottom:12px;">
-        <select id="dm-wh" style="flex:1;">
+        <select id="dm-wh" style="flex:1;${singleWhStyle(whs)}">
           ${(whs || []).map(w => `<option value="${w.warehouse_code}">${w.warehouse_name || w.warehouse_code}</option>`).join('')}
         </select>
         <input id="dm-name" placeholder="码头名称，如 1号冷冻口" style="flex:1;" />
