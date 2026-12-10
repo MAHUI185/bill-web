@@ -547,7 +547,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261210')
+      const mod = await import('./admin.js?v=20261210c')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -776,7 +776,16 @@ async function openWalkinModal(myVendorCode, myWhs) {
             <h2 style="margin-bottom:8px;">越库排队</h2>
             <p style="font-size:13px;color:#666;margin-bottom:14px;">仅用于司机排队，不会生成商品单据；按车次拆分，每车一个预约码。</p>
             <div class="row">
-              <div><label>仓库 *</label><select id="wk-wh">${myWhs.map(w => `<option value="${w}" ${w === currentWh ? 'selected' : ''}>${w}</option>`).join('')}</select></div>
+              <div><label>仓库 *</label>
+                ${(!isAdmin && !isLogistics)
+                  ? `<div style="padding:8px 10px;border:1px solid #d9d9d9;border-radius:6px;background:#f5f5f5;color:#333;font-weight:600;">${currentWh}${(() => {
+                      try {
+                        const row = vendorWarehouses.find(w => w.warehouse_code === currentWh)
+                        return row?.warehouse_name ? ' ' + row.warehouse_name : ''
+                      } catch (e) { return '' }
+                    })()}</div>`
+                  : `<select id="wk-wh">${myWhs.map(w => `<option value="${w}" ${w === currentWh ? 'selected' : ''}>${w}</option>`).join('')}</select>`}
+              </div>
               <div><label>到仓日期 *</label><select id="wk-date">${[1, 2, 3].map(n => {
                 const d = addDays(todayBj(), n)
                 return `<option value="${d}" ${d === currentDate ? 'selected' : ''}>${d}（T+${n}）</option>`
@@ -815,7 +824,8 @@ async function openWalkinModal(myVendorCode, myWhs) {
           </div>`
 
         modal.querySelector('#wk-cancel').onclick = () => modal.remove()
-        modal.querySelector('#wk-wh').onchange = async (e) => {
+        const whEl = modal.querySelector('#wk-wh')
+        if (whEl) whEl.onchange = async (e) => {
           currentWh = e.target.value
           await loadAll()
           render()
@@ -2986,7 +2996,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261210')
+        const mod = await import('./admin.js?v=20261210c')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
