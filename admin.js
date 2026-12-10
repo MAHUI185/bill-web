@@ -2940,7 +2940,24 @@ async function renderDockMaster(v) {
 async function renderWh(v) {
   const { data: whs } = await ctx.supabase.from('warehouse').select('*').order('warehouse_code')
   const list = whs || []
-  let selectedCode = list.length ? list[0].warehouse_code : null
+
+  // 把新仓库同步到管理后台顶部仓库选择器
+  if (isSuper()) {
+    const hs = document.getElementById('admin-wh')
+    if (hs) {
+      const active = list.filter(w => w.status === 1)
+      hs.innerHTML = '<option value="">全部仓库</option>' + active.map(w =>
+        `<option value="${w.warehouse_code}">${w.warehouse_name || w.warehouse_code}</option>`
+      ).join('')
+      const keep = active.some(w => w.warehouse_code === ctx.adminWarehouse) ? ctx.adminWarehouse : ''
+      hs.value = keep
+      ctx.adminWarehouse = keep
+    }
+  }
+
+  let selectedCode = (ctx.adminWarehouse && list.some(w => w.warehouse_code === ctx.adminWarehouse))
+    ? ctx.adminWarehouse
+    : (list.length ? list[0].warehouse_code : null)
 
   const renderAll = async () => {
     const sel = list.find(w => w.warehouse_code === selectedCode)
@@ -2956,6 +2973,13 @@ async function renderWh(v) {
     v.innerHTML = `
       <div class="card" style="box-shadow:none;padding:0 0 16px;">
         <h2>仓库</h2>
+        <div class="row" style="align-items:center;margin-bottom:8px;">
+          <span style="font-size:13px;color:#666;white-space:nowrap;">当前操作仓库</span>
+          <select id="w-pick" style="flex:0 0 300px;margin:0;">
+            ${list.map(w => `<option value="${w.warehouse_code}" ${w.warehouse_code === selectedCode ? 'selected' : ''}>${w.warehouse_code} ${w.warehouse_name || ''}</option>`).join('')}
+          </select>
+          <span style="font-size:12px;color:#999;">切换后下方地址、仓位、映射一起切换</span>
+        </div>
         <div class="row">
           <input id="w-code" placeholder="仓库代码 *" />
           <input id="w-name" placeholder="仓库名称 *" />
@@ -2965,8 +2989,8 @@ async function renderWh(v) {
         <div id="w-msg"></div>
         <table>
           <tr><th>代码</th><th>名称</th><th>区域</th><th>默认门店</th><th>状态</th><th>操作</th></tr>
-          <tbody>${list.map(r=>`<tr ${r.warehouse_code===selectedCode?'style="background:#e6f4ff;"':''}>
-            <td><a href="javascript:;" data-pick-wh="${r.warehouse_code}" style="color:#1677ff;">${r.warehouse_code}</a></td>
+          <tbody>${list.map(r=>`<tr data-pick-wh="${r.warehouse_code}" style="cursor:pointer; ${r.warehouse_code===selectedCode?'background:#e6f4ff;':''}">
+            <td><a href="javascript:;" style="color:#1677ff;">${r.warehouse_code}</a></td>
             <td>${r.warehouse_name}</td><td>${r.region||''}</td>
             <td>${r.default_store_code||'-'}</td>
             <td>${r.status===1?'启用':'停用'}</td>
@@ -2975,7 +2999,7 @@ async function renderWh(v) {
         </table>
       </div>
       <div class="card" style="box-shadow:none;padding:0 0 16px;">
-        <h2>仓库地址与签到范围</h2>
+        <h2>仓库地址与签到范围${sel ? ' · ' + sel.warehouse_code + ' ' + (sel.warehouse_name || '') : ''}</h2>
         <p style="font-size:12px;color:#888;margin-top:-8px;line-height:1.6;">
           司机自助签到时校验手机定位是否在该坐标半径内；未填经纬度的仓库暂不校验。默认半径 500 米。
         </p>
@@ -3021,9 +3045,24 @@ async function renderWh(v) {
         </div>
       </div>`
 
+    const pickWarehouse = (code) => {
+      selectedCode = code
+      ctx.adminWarehouse = code
+      localStorage.setItem('admin_wh', code)
+      const hs = document.getElementById('admin-wh')
+      if (hs) hs.value = code
+      renderAll()
+    }
+
     v.querySelectorAll('[data-pick-wh]').forEach(a => {
-      a.onclick = () => { selectedCode = a.dataset.pickWh; renderAll() }
+      a.onclick = (e) => {
+        if (e.target.closest('[data-del-wh]')) return
+        pickWarehouse(a.dataset.pickWh)
+      }
     })
+
+    const pickSel = document.getElementById('w-pick')
+    if (pickSel) pickSel.onchange = () => pickWarehouse(pickSel.value)
 
     document.getElementById('btn-w-add').onclick = async () => {
       const code = document.getElementById('w-code').value.trim()
@@ -3036,7 +3075,9 @@ async function renderWh(v) {
         return
       }
       await logOp('create_warehouse', '仓库 ' + code)
-      document.getElementById('w-msg').innerHTML = ctx.msg('已新增', true)
+      ctx.adminWarehouse = code
+      localStorage.setItem('admin_wh', code)
+      alert('已新增仓库：' + code)
       renderWh(v)
     }
 
