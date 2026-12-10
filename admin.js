@@ -2462,6 +2462,27 @@ async function renderAdmins(v) {
   const { data: whs } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
   const { data: admins } = await ctx.supabase.from('admin_users').select('*').order('created_at', { ascending: false })
 
+  const adminIds = (admins || []).map(a => a.id)
+  let adminWarehouses = []
+  let adminProfiles = []
+  if (adminIds.length) {
+    const { data: vw } = await ctx.supabase.from('vendor_warehouse')
+      .select('vendor_id, vendor_code, warehouse_code').in('vendor_id', adminIds)
+    adminWarehouses = vw || []
+    const { data: vps } = await ctx.supabase.from('vendor_profile')
+      .select('id, vendor_code').in('id', adminIds)
+    adminProfiles = vps || []
+  }
+  const whName = new Map((whs || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
+  const whByAdmin = new Map()
+  const codeByAdmin = new Map()
+  adminWarehouses.forEach(r => {
+    if (!whByAdmin.has(r.vendor_id)) whByAdmin.set(r.vendor_id, [])
+    whByAdmin.get(r.vendor_id).push(r.warehouse_code)
+    if (r.vendor_code) codeByAdmin.set(r.vendor_id, r.vendor_code)
+  })
+  adminProfiles.forEach(p => codeByAdmin.set(p.id, p.vendor_code))
+
   v.innerHTML = `
     <div class="card" style="box-shadow:none;padding:0 0 16px;">
       <h2>创建管理员</h2>
@@ -2488,11 +2509,12 @@ async function renderAdmins(v) {
       <h2>管理员列表（${(admins||[]).length}）</h2>
       <div class="scroll">
         <table>
-          <tr><th>姓名</th><th>手机</th><th>角色</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
+          <tr><th>姓名</th><th>手机</th><th>角色</th><th>负责仓库</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
           <tbody>${(admins||[]).map(a => `<tr>
             <td>${a.name || ''}</td>
             <td>${a.phone || ''}</td>
             <td>${a.role === 'super_admin' ? '超管' : a.role === 'admin' ? '管理员' : '助理'}</td>
+            <td>${a.role === 'super_admin' ? '全部' : ((whByAdmin.get(a.id) || []).map(c => whName.get(c) || c).join('、') || '<span style="color:#999;">未分配</span>')}</td>
             <td>${a.status===1?'<span class="stat ok">启用</span>':'<span class="stat no">禁用</span>'}</td>
             <td>${a.created_at ? new Date(a.created_at).toLocaleString() : ''}</td>
             <td>
@@ -2501,7 +2523,7 @@ async function renderAdmins(v) {
               <button class="small secondary" data-act="pwd" data-id="${a.id}" data-name="${a.name||''}">重置密码</button>
               ${isSuper() ? `<button class="small danger" data-act="del" data-id="${a.id}" data-name="${a.name||''}">删除</button>` : ''}
             </td>
-          </tr>`).join('') || '<tr><td colspan="6">无数据</td></tr>'}</tbody>
+          </tr>`).join('') || '<tr><td colspan="7">无数据</td></tr>'}</tbody>
         </table>
       </div>
     </div>
@@ -2530,6 +2552,9 @@ async function renderAdmins(v) {
       msgEl.innerHTML = ctx.msg('登录名只能用字母、数字、下划线', false); return
     }
     if (pwd.length < 6) { msgEl.innerHTML = ctx.msg('密码至少 6 位', false); return }
+    if (role !== 'super_admin' && !whSel.length) {
+      msgEl.innerHTML = ctx.msg('请选择负责仓库', false); return
+    }
 
     msgEl.innerHTML = ctx.msg('创建中...', true)
 
@@ -2577,6 +2602,12 @@ async function renderAdmins(v) {
                   <option value="super_admin" ${a.role==='super_admin'?'selected':''}>超级管理员</option>
                 </select>
               </div>
+              ${isSuper() ? `<div style="flex:1 1 100%;">
+                <label>负责仓库</label>
+                <select id="ae-wh" multiple style="height:90px;">
+                  ${(whs || []).map(w => `<option value="${w.warehouse_code}" ${(whByAdmin.get(a.id) || []).includes(w.warehouse_code) ? 'selected' : ''}>${w.warehouse_name || w.warehouse_code}</option>`).join('')}
+                </select>
+              </div>` : ''}
             </div>
             <button id="btn-ae-save">保存</button>
             <button class="secondary" id="btn-ae-cancel">取消</button>
@@ -2591,13 +2622,39 @@ async function renderAdmins(v) {
           if (!['admin','assistant','super_admin'].includes(role)) {
             msgEl.innerHTML = ctx.msg('角色不合法', false); return
           }
+          let whSel = []
+          if (isSuper()) {
+            whSel = Array.from(document.getElementById('ae-wh')?.selectedOptions || []).map(o => o.value)
+            if (role !== 'super_admin' && !whSel.length) {
+              msgEl.innerHTML = ctx.msg('请选择负责仓库', false); return
+            }
+          }
           const { error } = await ctx.supabase.from('admin_users')
             .update({ name, phone: phone || null, role })
             .eq('id', id)
           if (error) {
             msgEl.innerHTML = ctx.msg(ctx.translateError(error.message), false); return
           }
-          await logOp('update_admin', '管理员 ' + name, { fields: ['name','phone','role'] })
+          if (isSuper()) {
+            const vendorCode = codeByAdmin.get(id)
+            if (vendorCode) {
+              await ctx.supabase.from('vendor_warehouse').delete().eq('vendor_id', id)
+              if (whSel.length) {
+                const { error: whErr } = await ctx.supabase.from('vendor_warehouse').insert(
+                  whSel.map((wh, i) => ({
+                    vendor_id: id,
+                    vendor_code: vendorCode,
+                    warehouse_code: wh,
+                    is_default: i === 0
+                  }))
+                )
+                if (whErr) {
+                  msgEl.innerHTML = ctx.msg('仓库分配失败：' + whErr.message, false); return
+                }
+              }
+            }
+          }
+          await logOp('update_admin', '管理员 ' + name, { fields: ['name','phone','role'], warehouse_codes: whSel })
           alert('已保存')
           renderTab('admins')
         }
@@ -2731,6 +2788,7 @@ async function renderDockMaster(v) {
     .select('*').order('warehouse_code').order('sort_order')
   const { data: receivers } = await ctx.supabase.from('dock_receiver')
     .select('*').order('status', { ascending: false }).order('id')
+  const whName = new Map((whs || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
 
   v.innerHTML = `
     <div class="card" style="box-shadow:none;padding:16px;margin-bottom:16px;">
@@ -2766,7 +2824,7 @@ async function renderDockMaster(v) {
         <input id="rcv-name" placeholder="姓名" style="flex:1;" />
         <input id="rcv-phone" placeholder="手机号" style="flex:1;" />
         <select id="rcv-wh" style="flex:0 0 200px;">
-          <option value="">全部仓库</option>
+          <option value="">请选择仓库</option>
           ${(whs || []).map(w => `<option value="${w.warehouse_code}">${w.warehouse_name || w.warehouse_code}</option>`).join('')}
         </select>
         <button id="rcv-add" style="flex:0 0 90px;">新增</button>
@@ -2775,7 +2833,7 @@ async function renderDockMaster(v) {
       <table>
         <tr><th>姓名</th><th>手机号</th><th>负责仓库</th><th>状态</th><th>操作</th></tr>
         <tbody>${(receivers || []).map(r => `<tr>
-          <td><b>${r.name}</b></td><td>${r.phone}</td><td>${r.warehouse_code || '全部'}</td>
+          <td><b>${r.name}</b></td><td>${r.phone}</td><td>${whName.get(r.warehouse_code) || r.warehouse_code || '<span style="color:#999;">未分配</span>'}</td>
           <td>${r.status === 1 ? '启用' : '停用'}</td>
           <td>
             <button class="small secondary" data-rcv-toggle="${r.id}" data-status="${r.status}">${r.status === 1 ? '停用' : '启用'}</button>
@@ -2813,8 +2871,9 @@ async function renderDockMaster(v) {
     const phone = document.getElementById('rcv-phone').value.trim()
     const wh = document.getElementById('rcv-wh').value
     if (!name || !phone) return rcvMsg.innerHTML = ctx.msg('请填写姓名和手机号', false)
+    if (!wh) return rcvMsg.innerHTML = ctx.msg('请选择负责仓库', false)
     const { error } = await ctx.supabase.from('dock_receiver').insert({
-      name, phone, warehouse_code: wh || null, status: 1
+      name, phone, warehouse_code: wh, status: 1
     })
     if (error) return rcvMsg.innerHTML = ctx.msg('新增失败：' + error.message, false)
     renderDockMaster(v)
@@ -4819,7 +4878,8 @@ async function renderDockQueue(v) {
   let stats = { pending: 0, waiting: 0, calling: 0, done: 0, late: 0 }
 
   function bjDate() {
-    return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' })).toISOString().slice(0, 10)
+    const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }))
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   }
 
   const byKey = (q, key, code) => key && key.indexOf('AP|') === 0
@@ -4857,6 +4917,7 @@ async function renderDockQueue(v) {
 
   function renderPage() {
     const totalPages = Math.max(1, Math.ceil(total / pageSize))
+    const canRejectToday = currentDate === bjDate()
 
     v.innerHTML = `
       <div class="card" style="padding:16px;">
@@ -4915,10 +4976,10 @@ async function renderDockQueue(v) {
                 action = '<span style="font-size:12px;color:#999;">待司机签到</span>'
               } else if (r.status === 'waiting') {
                 action = `<button class="small" data-act="call" data-key="${r.vehicle_key}" data-code="${first}" data-wh="${r.warehouse_code || ''}">叫车</button>
-                  <button class="small danger" data-act="reject" data-key="${r.vehicle_key}" data-code="${first}" data-boxes="${r.boxes || 0}" style="margin-left:6px;">拒收</button>`
+                  ${canRejectToday ? `<button class="small danger" data-act="reject" data-key="${r.vehicle_key}" data-code="${first}" data-boxes="${r.boxes || 0}" style="margin-left:6px;">拒收</button>` : ''}`
               } else if (r.status === 'calling') {
                 action = `<button class="small secondary" data-act="finish" data-key="${r.vehicle_key}" data-code="${first}" data-wh="${r.warehouse_code || ''}">完成收货</button>
-                  <button class="small danger" data-act="reject" data-key="${r.vehicle_key}" data-code="${first}" data-boxes="${r.boxes || 0}" style="margin-left:6px;">拒收</button>`
+                  ${canRejectToday ? `<button class="small danger" data-act="reject" data-key="${r.vehicle_key}" data-code="${first}" data-boxes="${r.boxes || 0}" style="margin-left:6px;">拒收</button>` : ''}`
               }
 
               return `<tr>
