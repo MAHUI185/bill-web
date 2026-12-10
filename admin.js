@@ -42,6 +42,28 @@ export async function renderAdmin(view, context) {
   }
   ctx.operatorName = operatorName
 
+  let adminWhs = []
+  if (context.currentRole === 'super_admin') {
+    const { data } = await context.supabase.from('warehouse')
+      .select('warehouse_code, warehouse_name').eq('status', 1).order('warehouse_code')
+    adminWhs = data || []
+  } else {
+    const { data: vw } = await context.supabase.from('vendor_warehouse')
+      .select('warehouse_code').eq('vendor_id', context.currentUser.id)
+    const codes = (vw || []).map(x => x.warehouse_code)
+    if (codes.length) {
+      const { data } = await context.supabase.from('warehouse')
+        .select('warehouse_code, warehouse_name').in('warehouse_code', codes).eq('status', 1).order('warehouse_code')
+      adminWhs = data || []
+    }
+  }
+  const savedWh = localStorage.getItem('admin_wh') || ''
+  if (context.currentRole === 'super_admin') {
+    ctx.adminWarehouse = adminWhs.some(w => w.warehouse_code === savedWh) ? savedWh : ''
+  } else {
+    ctx.adminWarehouse = adminWhs.some(w => w.warehouse_code === savedWh) ? savedWh : (adminWhs[0]?.warehouse_code || '')
+  }
+
   let menuHtml = ''
   if (context.currentRole === 'super_admin') {
     menuHtml = `
@@ -76,7 +98,13 @@ export async function renderAdmin(view, context) {
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
         <h2 style="margin:0;">管理后台</h2>
-        <button class="secondary" id="btn-goto-fill">去代报数据</button>
+        <div style="display:flex; gap:8px; align-items:center;">
+          ${adminWhs.length ? `<select id="admin-wh" title="当前仓库" style="margin:0;min-width:150px;">
+            ${context.currentRole === 'super_admin' ? `<option value="" ${!ctx.adminWarehouse ? 'selected' : ''}>全部仓库</option>` : ''}
+            ${adminWhs.map(w => `<option value="${w.warehouse_code}" ${ctx.adminWarehouse === w.warehouse_code ? 'selected' : ''}>${w.warehouse_name || w.warehouse_code}</option>`).join('')}
+          </select>` : ''}
+          <button class="secondary" id="btn-goto-fill">去代报数据</button>
+        </div>
       </div>
       <div class="tabs" id="admin-tabs">
         ${menuHtml}
@@ -96,6 +124,15 @@ export async function renderAdmin(view, context) {
       renderTab(b.dataset.t)
     }
   })
+  const whSel = document.getElementById('admin-wh')
+  if (whSel) {
+    whSel.onchange = () => {
+      ctx.adminWarehouse = whSel.value
+      localStorage.setItem('admin_wh', whSel.value)
+      const active = document.querySelector('#admin-tabs button.active')?.dataset.t || 'progress'
+      renderTab(active)
+    }
+  }
   renderTab('progress')
 }
 
@@ -196,6 +233,7 @@ async function renderProgress(v) {
     const kw = (document.getElementById('p-search').value || '').toLowerCase()
     const st = document.getElementById('p-status').value
     let list = data || []
+    if (ctx.adminWarehouse) list = list.filter(r => r.warehouse_code === ctx.adminWarehouse)
 
     if (kw) list = list.filter(r => (r.vendor_code || '').toLowerCase().includes(kw) || (r.vendor_name || '').toLowerCase().includes(kw))
     if (st === 'reported') list = list.filter(r => r.reported_today)
@@ -3956,6 +3994,7 @@ async function renderLogs(v) {
     const apply = () => {
       const kw = search.trim().toLowerCase()
       filtered = groups.filter(g => {
+        if (ctx.adminWarehouse && g.warehouse !== ctx.adminWarehouse) return false
         if (statusFilter !== 'all' && g.status !== statusFilter) return false
         const li = lateInfo(g)
         if (lateOnly && !(li.lateMin > 0 || li.noShow)) return false
@@ -5039,7 +5078,10 @@ async function renderDockQueue(v) {
     document.getElementById('btn-next').onclick = () => { if (page + 1 < totalPages) { page++; loadData() } }
 
     document.getElementById('btn-receive').onclick = openReceiveQr
-    document.getElementById('btn-dock-board').onclick = () => window.open('./dock.html', '_blank')
+    document.getElementById('btn-dock-board').onclick = () => {
+      const wh = ctx.adminWarehouse || ''
+      window.open('./dock.html' + (wh ? '?wh=' + encodeURIComponent(wh) : ''), '_blank')
+    }
     document.getElementById('btn-push-next').onclick = () => pushNext(null)
 
     v.querySelectorAll('button[data-act]').forEach(b => {

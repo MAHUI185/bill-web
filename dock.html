@@ -38,7 +38,7 @@
 <body>
 <header>
   <div>
-    <h1>🏭 收货码头看板</h1>
+    <h1 id="board-title">🏭 收货码头看板</h1>
     <div class="updated" id="updated"></div>
   </div>
   <div class="stats">卸货中<b id="calling-count">0</b>车 · 空闲<b id="free-count">0</b>个 · 排队<b id="waiting-count">0</b>车</div>
@@ -101,7 +101,12 @@
     document.getElementById('err').innerText = '';
     document.getElementById('updated').innerText = '更新于 ' + new Date().toLocaleTimeString();
 
-    const rows = data || [];
+    const whFilter = new URLSearchParams(location.search).get('wh') || '';
+    if (whFilter) {
+      document.getElementById('board-title').innerText = '🏭 收货码头看板 · ' + whFilter;
+      document.title = whFilter + ' 收货码头看板';
+    }
+    const rows = (data || []).filter(r => !whFilter || r.warehouse_code === whFilter);
     const calling = rows.filter(r => r.status === 'calling');
     const free = rows.filter(r => r.status === 'free');
     const waiting = rows.filter(r => r.status === 'waiting');
