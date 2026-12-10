@@ -16,6 +16,10 @@ let isAdmin = false
 let currentRole = null
 let isLogistics = false
 let myVendors = []
+const ALL_VENDOR_FEATURES = ['fill', 'walkin', 'checkin', 'bills', 'products', 'qc', 'billing']
+let vendorWarehouses = []
+let selectedVendorWh = ''
+let vendorFeatures = ALL_VENDOR_FEATURES.slice()
 let countdownTimer = null
 let activeHeartbeatTimer = null
 let maintenanceCheckTimer = null
@@ -366,8 +370,39 @@ function renderForceChangePwd() {
   }
 }
 
-function renderMain() {
+async function renderMain() {
   const roleTag = isAdmin ? '（管理员）' : isLogistics ? '（物流商）' : ''
+  const isPlainVendor = !isAdmin && !isLogistics
+
+  if (isPlainVendor) {
+    const { data: vw } = await supabase.from('vendor_warehouse')
+      .select('warehouse_code, features, is_default')
+      .eq('vendor_id', currentUser.id)
+    vendorWarehouses = vw || []
+    if (vendorWarehouses.length) {
+      const { data: whRows } = await supabase.from('warehouse')
+        .select('warehouse_code, warehouse_name')
+        .in('warehouse_code', vendorWarehouses.map(x => x.warehouse_code))
+      const nameMap = new Map((whRows || []).map(w => [w.warehouse_code, w.warehouse_name]))
+      vendorWarehouses = vendorWarehouses.map(x => ({
+        ...x,
+        warehouse_name: nameMap.get(x.warehouse_code) || x.warehouse_code
+      }))
+    }
+    const saved = localStorage.getItem('vendor_wh') || ''
+    const pick = vendorWarehouses.find(w => w.warehouse_code === saved)
+      || vendorWarehouses.find(w => w.is_default)
+      || vendorWarehouses[0]
+    selectedVendorWh = pick ? pick.warehouse_code : ''
+    vendorFeatures = pick
+      ? (Array.isArray(pick.features) ? pick.features : ALL_VENDOR_FEATURES.slice())
+      : ALL_VENDOR_FEATURES.slice()
+  } else {
+    vendorWarehouses = []
+    selectedVendorWh = ''
+    vendorFeatures = ALL_VENDOR_FEATURES.slice()
+  }
+
   app.innerHTML = `
     <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
       <div style="display:flex; align-items:center; gap:12px;">
@@ -388,34 +423,74 @@ function renderMain() {
           </div>
         </div>
       ` : ''}
-      <button class="secondary" id="btn-logout" style="flex:0 0 auto;">退出登录</button>
+      <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto;">
+        ${isPlainVendor && vendorWarehouses.length > 1 ? `<select id="vendor-wh" title="当前仓库" style="margin:0;">
+          ${vendorWarehouses.map(w => `<option value="${w.warehouse_code}" ${w.warehouse_code === selectedVendorWh ? 'selected' : ''}>${w.warehouse_code} ${w.warehouse_name || ''}</option>`).join('')}
+        </select>` : ''}
+        <button class="secondary" id="btn-logout" style="flex:0 0 auto;">退出登录</button>
+      </div>
     </div>
     <div class="nav" id="nav"></div>
     <div id="view"></div>`
-    
+
   document.getElementById('btn-logout').onclick = async () => {
     if (activeHeartbeatTimer) { clearInterval(activeHeartbeatTimer); activeHeartbeatTimer = null }
     if (maintenanceCheckTimer) { clearInterval(maintenanceCheckTimer); maintenanceCheckTimer = null }
     await supabase.auth.signOut()
     init()
   }
+
   const nav = document.getElementById('nav')
-  
-  // ★ 新增：厂商和物流商共用「我的对账」入口
-  const tabs = isAdmin 
-    ? [['fill','管理填报'], ['checkin','到仓信息'], ['admin','管理后台']] 
-    : [['fill','填报'],['checkin','到仓信息'],['my','我的单据'],['products','商品资料'],['qc','质检报告'],['billing','我的对账']]
-  
-  nav.innerHTML = tabs.map(([k, v]) => `<button data-k="${k}">${v}</button>`).join('')
-  nav.querySelectorAll('button').forEach(b => {
-    b.onclick = () => {
-      nav.querySelectorAll('button').forEach(x => x.classList.remove('active'))
-      b.classList.add('active')
-      renderView(b.dataset.k)
+  const baseTabs = isAdmin
+    ? [['fill', '管理填报'], ['checkin', '到仓信息'], ['admin', '管理后台']]
+    : [['fill', '填报'], ['checkin', '到仓信息'], ['my', '我的单据'], ['products', '商品资料'], ['qc', '质检报告'], ['billing', '我的对账']]
+
+  const buildVendorTabs = () => {
+    const f = new Set(vendorFeatures)
+    const list = []
+    if (f.has('fill')) list.push(['fill', '填报'])
+    else if (f.has('walkin')) list.push(['walkin', '越库排队'])
+    if (f.has('checkin')) list.push(['checkin', '到仓信息'])
+    if (f.has('bills')) list.push(['my', '我的单据'])
+    if (f.has('products')) list.push(['products', '商品资料'])
+    if (f.has('qc')) list.push(['qc', '质检报告'])
+    if (f.has('billing')) list.push(['billing', '我的对账'])
+    return list
+  }
+
+  const renderNav = () => {
+    const list = isPlainVendor ? buildVendorTabs() : baseTabs
+    if (!list.length) {
+      nav.innerHTML = '<span style="font-size:13px;color:#999;">当前仓库未开通功能，请联系管理员</span>'
+      document.getElementById('view').innerHTML = '<div class="card"><p style="color:#999;">当前仓库未开通任何功能。</p></div>'
+      return
     }
-  })
-  nav.querySelector('button').classList.add('active')
-  renderView(tabs[0][0])
+    nav.innerHTML = list.map(([k, v]) => `<button data-k="${k}">${v}</button>`).join('')
+    nav.querySelectorAll('button').forEach(b => {
+      b.onclick = () => {
+        nav.querySelectorAll('button').forEach(x => x.classList.remove('active'))
+        b.classList.add('active')
+        renderView(b.dataset.k)
+      }
+    })
+    nav.querySelector('button').classList.add('active')
+    renderView(list[0][0])
+  }
+
+  const whSel = document.getElementById('vendor-wh')
+  if (whSel) {
+    whSel.onchange = () => {
+      selectedVendorWh = whSel.value
+      localStorage.setItem('vendor_wh', selectedVendorWh)
+      const row = vendorWarehouses.find(w => w.warehouse_code === selectedVendorWh)
+      vendorFeatures = row
+        ? (Array.isArray(row.features) ? row.features : ALL_VENDOR_FEATURES.slice())
+        : ALL_VENDOR_FEATURES.slice()
+      renderNav()
+    }
+  }
+
+  renderNav()
 
   if (activeHeartbeatTimer) { clearInterval(activeHeartbeatTimer); activeHeartbeatTimer = null }
   if (currentUser) {
@@ -458,10 +533,10 @@ async function renderView(key) {
 
   if (key === 'fill') return renderFill(view)
   if (key === 'checkin') return renderCheckin(view)
+  if (key === 'walkin') return renderWalkin(view)
   if (key === 'my') return renderMy(view)
   if (key === 'products') return renderProducts(view)
   if (key === 'qc') return renderQC(view)
-  // ★ 新增：我的对账路由
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
@@ -590,6 +665,267 @@ function calcCountdown(range) {
 }
 
 // ================= 填报 =================
+async function openWalkinModal(myVendorCode, myWhs) {
+      const modal = document.createElement('div')
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
+      document.body.appendChild(modal)
+
+      let currentWh = myWhs[0]
+      let currentDate = addDays(todayBj(), 1)
+      let slots = []
+      let existingMap = {}
+      let trucks = []
+
+      function totalBoxes() {
+        return trucks.reduce((s, t) => s + (Number(t.boxes) || 0), 0)
+      }
+      function slotOptions(selected) {
+        return slots.map(s => `<option value="${s.slot_name}" ${s.slot_name === selected ? 'selected' : ''}>${s.slot_name}（余 ${s.remaining_boxes} 箱）</option>`).join('')
+      }
+
+      async function loadAll() {
+        slots = []
+        existingMap = {}
+        const { data: slotData, error: sErr } = await supabase.rpc('get_available_slots', {
+          p_warehouse: currentWh, p_date: currentDate, p_kind: 'walkin'
+        })
+        if (!sErr) slots = slotData || []
+
+        const { data: exRows } = await supabase.from('bill_order')
+          .select('appointment_code, truck_seq, arrival_time_slot, driver_name, driver_phone, queue_status')
+          .eq('vendor_code', myVendorCode)
+          .eq('warehouse_code', currentWh)
+          .eq('arrival_date', currentDate)
+          .eq('bill_type', '无单预约')
+          .not('appointment_code', 'is', null)
+          .order('created_at', { ascending: true })
+
+        const seqs = []
+        ;(exRows || []).forEach(r => {
+          const seq = Number(r.truck_seq) || 1
+          if (!existingMap[seq]) { existingMap[seq] = r; seqs.push(seq) }
+        })
+
+        const defaultSeq = seqs.length ? Math.min(...seqs) : 1
+        const ex = existingMap[defaultSeq]
+        trucks = [{
+          seq: defaultSeq,
+          existing: !!ex,
+          driver: ex ? (ex.driver_name || '') : '',
+          phone: ex ? (ex.driver_phone || '') : '',
+          slot: ex ? (ex.arrival_time_slot || '') : (slots[0] ? slots[0].slot_name : ''),
+          boxes: 1
+        }]
+      }
+
+      function render() {
+        modal.innerHTML = `
+          <div style="background:#fff;border-radius:12px;max-width:760px;width:100%;padding:22px;max-height:92vh;overflow:auto;">
+            <h2 style="margin-bottom:8px;">越库排队</h2>
+            <p style="font-size:13px;color:#666;margin-bottom:14px;">仅用于司机排队，不会生成商品单据；按车次拆分，每车一个预约码。</p>
+            <div class="row">
+              <div><label>仓库 *</label><select id="wk-wh">${myWhs.map(w => `<option value="${w}" ${w === currentWh ? 'selected' : ''}>${w}</option>`).join('')}</select></div>
+              <div><label>到仓日期 *</label><select id="wk-date">${[1, 2, 3].map(n => {
+                const d = addDays(todayBj(), n)
+                return `<option value="${d}" ${d === currentDate ? 'selected' : ''}>${d}（T+${n}）</option>`
+              }).join('')}</select></div>
+            </div>
+            <div style="margin-top:12px;">${trucks.map((t, i) => `
+              <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin-bottom:10px;">
+                <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                  <label style="font-size:13px;color:#666;">车次</label>
+                  <select data-truck="${i}" data-f="seq" style="width:150px;margin:0;padding:6px;">
+                    ${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}" ${Number(t.seq) === n ? 'selected' : ''}>第 ${n} 车${existingMap[n] ? '（已有）' : ''}</option>`).join('')}
+                  </select>
+                  <button class="small danger" data-remove-truck="${i}" ${trucks.length <= 1 ? 'style="display:none;"' : ''}>删除</button>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input data-truck="${i}" data-f="driver" value="${t.driver || ''}" placeholder="司机姓名 *" ${t.existing ? 'readonly style="flex:1;min-width:140px;background:#f5f5f5;"' : 'style="flex:1;min-width:140px;"'} />
+                  <input data-truck="${i}" data-f="phone" value="${t.phone || ''}" placeholder="司机手机号 *" ${t.existing ? 'readonly style="flex:1;min-width:140px;background:#f5f5f5;"' : 'style="flex:1;min-width:140px;"'} />
+                  <input type="number" min="1" data-truck="${i}" data-f="boxes" value="${t.boxes || ''}" placeholder="本车箱数 *" style="flex:0 0 110px;" />
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+                  <label style="font-size:13px;color:#666;">时段</label>
+                  ${t.existing
+                    ? `<input value="${t.slot}" readonly style="flex:1;background:#f5f5f5;" />`
+                    : `<select data-truck="${i}" data-f="slot" style="flex:1;margin:0;padding:6px;">${slotOptions(t.slot)}</select>`}
+                </div>
+                ${t.existing ? `<div style="font-size:12px;color:#d46b08;margin-top:6px;">已有越库码 ${existingMap[t.seq].appointment_code}，本次 ${t.boxes || 0} 箱并入该码</div>` : ''}
+              </div>`).join('')}
+            </div>
+            <button class="secondary small" id="wk-add">+ 添加车辆</button>
+            <div id="wk-total" style="margin-top:10px;font-size:13px;color:#1677ff;">合计 ${totalBoxes()} 箱</div>
+            <div id="wk-msg" style="margin-top:8px;"></div>
+            <div style="text-align:right;margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
+              <button class="secondary" id="wk-cancel">取消</button>
+              <button id="wk-submit">提交预约</button>
+            </div>
+          </div>`
+
+        modal.querySelector('#wk-cancel').onclick = () => modal.remove()
+        modal.querySelector('#wk-wh').onchange = async (e) => {
+          currentWh = e.target.value
+          await loadAll()
+          render()
+        }
+        modal.querySelector('#wk-date').onchange = async (e) => {
+          currentDate = e.target.value
+          await loadAll()
+          render()
+        }
+        modal.querySelector('#wk-add').onclick = () => {
+          const used = new Set(trucks.map(t => Number(t.seq)))
+          let seq = 1
+          while (used.has(seq) && seq <= 9) seq++
+          if (seq > 9) return alert('最多 9 辆车')
+          const ex = existingMap[seq]
+          trucks.push({
+            seq,
+            existing: !!ex,
+            driver: ex ? (ex.driver_name || '') : '',
+            phone: ex ? (ex.driver_phone || '') : '',
+            slot: ex ? (ex.arrival_time_slot || '') : (slots[0] ? slots[0].slot_name : ''),
+            boxes: 1
+          })
+          render()
+        }
+        modal.querySelectorAll('[data-remove-truck]').forEach(b => {
+          b.onclick = () => {
+            if (trucks.length <= 1) return
+            trucks.splice(Number(b.dataset.removeTruck), 1)
+            render()
+          }
+        })
+        modal.querySelectorAll('select, input').forEach(el => {
+          if (!el.dataset.truck) return
+          el.onchange = el.oninput = () => {
+            const i = Number(el.dataset.truck)
+            const f = el.dataset.f
+            const t = trucks[i]
+            if (!t) return
+            if (f === 'seq') {
+              const seq = Number(el.value) || 1
+              t.seq = seq
+              const ex = existingMap[seq]
+              if (ex) {
+                t.existing = true
+                t.driver = ex.driver_name || ''
+                t.phone = ex.driver_phone || ''
+                t.slot = ex.arrival_time_slot || ''
+              } else {
+                t.existing = false
+                t.driver = ''
+                t.phone = ''
+                t.slot = (slots[0] && slots[0].slot_name) || ''
+              }
+              render()
+              return
+            }
+            if (f === 'boxes') {
+              t.boxes = Number(el.value) || 0
+              const el2 = modal.querySelector('#wk-total')
+              if (el2) el2.innerText = `合计 ${totalBoxes()} 箱`
+              return
+            }
+            t[f] = el.value
+          }
+        })
+
+        modal.querySelector('#wk-submit').onclick = async () => {
+          const m = modal.querySelector('#wk-msg')
+          if (trucks.some(t => !t.driver || !t.phone || !t.slot || !t.boxes || Number(t.boxes) <= 0)) {
+            m.innerHTML = msg('请完整填写每辆车的司机、手机号、时段和箱数', false); return
+          }
+          const seqs = trucks.map(t => Number(t.seq))
+          if (new Set(seqs).size !== seqs.length) { m.innerHTML = msg('车次不能重复', false); return }
+
+          const unchecked = await findUncheckedAppointments()
+          if (unchecked.length) return m.innerHTML = msg(uncheckedText(unchecked), false)
+
+          const btn = modal.querySelector('#wk-submit')
+          btn.disabled = true
+          btn.innerText = '提交中...'
+          m.innerHTML = msg('提交中...', true)
+
+          const results = []
+          for (const t of trucks) {
+            const { data, error } = await supabase.rpc('create_walkin_truck', {
+              p_vendor_code: myVendorCode,
+              p_warehouse: currentWh,
+              p_date: currentDate,
+              p_slot: t.slot,
+              p_boxes: Number(t.boxes),
+              p_driver_name: t.driver,
+              p_driver_phone: t.phone,
+              p_truck_seq: Number(t.seq)
+            })
+            if (error) {
+              m.innerHTML = msg('提交失败：' + error.message, false)
+              btn.disabled = false
+              btn.innerText = '提交预约'
+              return
+            }
+            const r = Array.isArray(data) ? data[0] : data
+            if (!r || !r.ok) {
+              m.innerHTML = msg((r && r.message) || '提交失败', false)
+              btn.disabled = false
+              btn.innerText = '提交预约'
+              return
+            }
+            results.push({ seq: t.seq, code: r.code })
+          }
+
+          modal.remove()
+          showWalkinCodes(results)
+        }
+      }
+
+      function showWalkinCodes(results) {
+        const box = document.createElement('div')
+        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
+        box.innerHTML = `<div style="background:#fff;border-radius:12px;padding:22px;max-width:520px;width:100%;max-height:90vh;overflow:auto;">
+          <h2 style="margin-bottom:10px;">✅ 越库排队成功</h2>
+          <p style="font-size:13px;color:#666;margin-bottom:12px;">请让对应司机扫描自己车次的二维码</p>
+          ${results.map(r => `
+            <div style="text-align:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+              <div style="font-size:13px;color:#666;">第 ${r.seq} 车</div>
+              <div style="font-size:22px;font-weight:bold;color:#1677ff;margin:4px 0;">${r.code}</div>
+              <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent('https://bill.mahui.pw/track.html?code=' + r.code + '&v=20261123')}" style="width:150px;height:150px;" />
+            </div>`).join('')}
+          <button class="secondary" style="width:100%;" onclick="this.closest('div').parentElement.remove()">关闭</button>
+        </div>`
+        document.body.appendChild(box)
+      }
+
+      loadAll().then(render)
+}
+
+function renderWalkin(view) {
+  const f = new Set(vendorFeatures)
+  if (!f.has('walkin')) {
+    view.innerHTML = '<div class="card"><h2>越库排队</h2><p style="color:#cf1322;">当前仓库未开通越库排队。</p></div>'
+    return
+  }
+  const codes = vendorWarehouses
+    .filter(w => (Array.isArray(w.features) ? w.features : ALL_VENDOR_FEATURES).includes('walkin'))
+    .map(w => w.warehouse_code)
+  const ordered = selectedVendorWh && codes.includes(selectedVendorWh)
+    ? [selectedVendorWh, ...codes.filter(x => x !== selectedVendorWh)]
+    : codes
+  const cur = vendorWarehouses.find(w => w.warehouse_code === selectedVendorWh) || {}
+  view.innerHTML = `<div class="card">
+    <h2>越库排队</h2>
+    <p style="font-size:13px;color:#666;line-height:1.7;">
+      仅用于司机排队，不生成入库/出库单据。<br>
+      当前仓库：<b>${selectedVendorWh || '-'} ${cur.warehouse_name || ''}</b>
+    </p>
+    <button id="btn-walkin-page">开始越库排队</button>
+  </div>`
+  document.getElementById('btn-walkin-page').onclick = () => {
+    openWalkinModal(currentProfile?.vendor_code || '', ordered)
+  }
+}
+
 async function renderFill(view) {
   let selectedVendor = null
   let isAdminDelegate = isAdmin 
@@ -626,6 +962,10 @@ async function renderFill(view) {
   } else {
     const { data: vw } = await supabase.from('vendor_warehouse').select('warehouse_code').eq('vendor_id', currentUser.id)
     myWhs = (vw||[]).map(x => x.warehouse_code)
+  }
+
+  if (!isAdminDelegate && !isLogistics && selectedVendorWh && myWhs.includes(selectedVendorWh)) {
+    myWhs = [selectedVendorWh, ...myWhs.filter(x => x !== selectedVendorWh)]
   }
 
   let defaultStoreCode = ''
@@ -783,7 +1123,7 @@ async function renderFill(view) {
         <div style="margin-top:12px;">
           <button id="btn-submit-all">提交预约</button>
           <button class="secondary" id="btn-clear-all">清空</button>
-          <button class="secondary" id="btn-walkin" title="仅用于司机排队，不生成单据">越库排队</button>
+          ${(!isAdmin && !isLogistics && !vendorFeatures.includes('walkin')) ? '' : `<button class="secondary" id="btn-walkin" title="仅用于司机排队，不生成单据">越库排队</button>`}
         </div>
       </div>`
 
@@ -1061,242 +1401,9 @@ async function renderFill(view) {
       render()
     }
 
-    // ★ 越库排队：仅用于司机排队，先占时段，到仓后正常填报自动并入
+    // ★ 越库排队入口
     const btnWalkin = document.getElementById('btn-walkin')
-    if (btnWalkin) btnWalkin.onclick = () => {
-      const modal = document.createElement('div')
-      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
-      document.body.appendChild(modal)
-
-      let currentWh = myWhs[0]
-      let currentDate = addDays(todayBj(), 1)
-      let slots = []
-      let existingMap = {}
-      let trucks = []
-
-      function totalBoxes() {
-        return trucks.reduce((s, t) => s + (Number(t.boxes) || 0), 0)
-      }
-      function slotOptions(selected) {
-        return slots.map(s => `<option value="${s.slot_name}" ${s.slot_name === selected ? 'selected' : ''}>${s.slot_name}（余 ${s.remaining_boxes} 箱）</option>`).join('')
-      }
-
-      async function loadAll() {
-        slots = []
-        existingMap = {}
-        const { data: slotData, error: sErr } = await supabase.rpc('get_available_slots', {
-          p_warehouse: currentWh, p_date: currentDate, p_kind: 'walkin'
-        })
-        if (!sErr) slots = slotData || []
-
-        const { data: exRows } = await supabase.from('bill_order')
-          .select('appointment_code, truck_seq, arrival_time_slot, driver_name, driver_phone, queue_status')
-          .eq('vendor_code', myVendorCode)
-          .eq('warehouse_code', currentWh)
-          .eq('arrival_date', currentDate)
-          .eq('bill_type', '无单预约')
-          .not('appointment_code', 'is', null)
-          .order('created_at', { ascending: true })
-
-        const seqs = []
-        ;(exRows || []).forEach(r => {
-          const seq = Number(r.truck_seq) || 1
-          if (!existingMap[seq]) { existingMap[seq] = r; seqs.push(seq) }
-        })
-
-        const defaultSeq = seqs.length ? Math.min(...seqs) : 1
-        const ex = existingMap[defaultSeq]
-        trucks = [{
-          seq: defaultSeq,
-          existing: !!ex,
-          driver: ex ? (ex.driver_name || '') : '',
-          phone: ex ? (ex.driver_phone || '') : '',
-          slot: ex ? (ex.arrival_time_slot || '') : (slots[0] ? slots[0].slot_name : ''),
-          boxes: 1
-        }]
-      }
-
-      function render() {
-        modal.innerHTML = `
-          <div style="background:#fff;border-radius:12px;max-width:760px;width:100%;padding:22px;max-height:92vh;overflow:auto;">
-            <h2 style="margin-bottom:8px;">越库排队</h2>
-            <p style="font-size:13px;color:#666;margin-bottom:14px;">仅用于司机排队，不会生成商品单据；按车次拆分，每车一个预约码。</p>
-            <div class="row">
-              <div><label>仓库 *</label><select id="wk-wh">${myWhs.map(w => `<option value="${w}" ${w === currentWh ? 'selected' : ''}>${w}</option>`).join('')}</select></div>
-              <div><label>到仓日期 *</label><select id="wk-date">${[1, 2, 3].map(n => {
-                const d = addDays(todayBj(), n)
-                return `<option value="${d}" ${d === currentDate ? 'selected' : ''}>${d}（T+${n}）</option>`
-              }).join('')}</select></div>
-            </div>
-            <div style="margin-top:12px;">${trucks.map((t, i) => `
-              <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin-bottom:10px;">
-                <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
-                  <label style="font-size:13px;color:#666;">车次</label>
-                  <select data-truck="${i}" data-f="seq" style="width:150px;margin:0;padding:6px;">
-                    ${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}" ${Number(t.seq) === n ? 'selected' : ''}>第 ${n} 车${existingMap[n] ? '（已有）' : ''}</option>`).join('')}
-                  </select>
-                  <button class="small danger" data-remove-truck="${i}" ${trucks.length <= 1 ? 'style="display:none;"' : ''}>删除</button>
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <input data-truck="${i}" data-f="driver" value="${t.driver || ''}" placeholder="司机姓名 *" ${t.existing ? 'readonly style="flex:1;min-width:140px;background:#f5f5f5;"' : 'style="flex:1;min-width:140px;"'} />
-                  <input data-truck="${i}" data-f="phone" value="${t.phone || ''}" placeholder="司机手机号 *" ${t.existing ? 'readonly style="flex:1;min-width:140px;background:#f5f5f5;"' : 'style="flex:1;min-width:140px;"'} />
-                  <input type="number" min="1" data-truck="${i}" data-f="boxes" value="${t.boxes || ''}" placeholder="本车箱数 *" style="flex:0 0 110px;" />
-                </div>
-                <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
-                  <label style="font-size:13px;color:#666;">时段</label>
-                  ${t.existing
-                    ? `<input value="${t.slot}" readonly style="flex:1;background:#f5f5f5;" />`
-                    : `<select data-truck="${i}" data-f="slot" style="flex:1;margin:0;padding:6px;">${slotOptions(t.slot)}</select>`}
-                </div>
-                ${t.existing ? `<div style="font-size:12px;color:#d46b08;margin-top:6px;">已有越库码 ${existingMap[t.seq].appointment_code}，本次 ${t.boxes || 0} 箱并入该码</div>` : ''}
-              </div>`).join('')}
-            </div>
-            <button class="secondary small" id="wk-add">+ 添加车辆</button>
-            <div id="wk-total" style="margin-top:10px;font-size:13px;color:#1677ff;">合计 ${totalBoxes()} 箱</div>
-            <div id="wk-msg" style="margin-top:8px;"></div>
-            <div style="text-align:right;margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
-              <button class="secondary" id="wk-cancel">取消</button>
-              <button id="wk-submit">提交预约</button>
-            </div>
-          </div>`
-
-        modal.querySelector('#wk-cancel').onclick = () => modal.remove()
-        modal.querySelector('#wk-wh').onchange = async (e) => {
-          currentWh = e.target.value
-          await loadAll()
-          render()
-        }
-        modal.querySelector('#wk-date').onchange = async (e) => {
-          currentDate = e.target.value
-          await loadAll()
-          render()
-        }
-        modal.querySelector('#wk-add').onclick = () => {
-          const used = new Set(trucks.map(t => Number(t.seq)))
-          let seq = 1
-          while (used.has(seq) && seq <= 9) seq++
-          if (seq > 9) return alert('最多 9 辆车')
-          const ex = existingMap[seq]
-          trucks.push({
-            seq,
-            existing: !!ex,
-            driver: ex ? (ex.driver_name || '') : '',
-            phone: ex ? (ex.driver_phone || '') : '',
-            slot: ex ? (ex.arrival_time_slot || '') : (slots[0] ? slots[0].slot_name : ''),
-            boxes: 1
-          })
-          render()
-        }
-        modal.querySelectorAll('[data-remove-truck]').forEach(b => {
-          b.onclick = () => {
-            if (trucks.length <= 1) return
-            trucks.splice(Number(b.dataset.removeTruck), 1)
-            render()
-          }
-        })
-        modal.querySelectorAll('select, input').forEach(el => {
-          if (!el.dataset.truck) return
-          el.onchange = el.oninput = () => {
-            const i = Number(el.dataset.truck)
-            const f = el.dataset.f
-            const t = trucks[i]
-            if (!t) return
-            if (f === 'seq') {
-              const seq = Number(el.value) || 1
-              t.seq = seq
-              const ex = existingMap[seq]
-              if (ex) {
-                t.existing = true
-                t.driver = ex.driver_name || ''
-                t.phone = ex.driver_phone || ''
-                t.slot = ex.arrival_time_slot || ''
-              } else {
-                t.existing = false
-                t.driver = ''
-                t.phone = ''
-                t.slot = (slots[0] && slots[0].slot_name) || ''
-              }
-              render()
-              return
-            }
-            if (f === 'boxes') {
-              t.boxes = Number(el.value) || 0
-              const el2 = modal.querySelector('#wk-total')
-              if (el2) el2.innerText = `合计 ${totalBoxes()} 箱`
-              return
-            }
-            t[f] = el.value
-          }
-        })
-
-        modal.querySelector('#wk-submit').onclick = async () => {
-          const m = modal.querySelector('#wk-msg')
-          if (trucks.some(t => !t.driver || !t.phone || !t.slot || !t.boxes || Number(t.boxes) <= 0)) {
-            m.innerHTML = msg('请完整填写每辆车的司机、手机号、时段和箱数', false); return
-          }
-          const seqs = trucks.map(t => Number(t.seq))
-          if (new Set(seqs).size !== seqs.length) { m.innerHTML = msg('车次不能重复', false); return }
-
-          const unchecked = await findUncheckedAppointments()
-          if (unchecked.length) return m.innerHTML = msg(uncheckedText(unchecked), false)
-
-          const btn = modal.querySelector('#wk-submit')
-          btn.disabled = true
-          btn.innerText = '提交中...'
-          m.innerHTML = msg('提交中...', true)
-
-          const results = []
-          for (const t of trucks) {
-            const { data, error } = await supabase.rpc('create_walkin_truck', {
-              p_vendor_code: myVendorCode,
-              p_warehouse: currentWh,
-              p_date: currentDate,
-              p_slot: t.slot,
-              p_boxes: Number(t.boxes),
-              p_driver_name: t.driver,
-              p_driver_phone: t.phone,
-              p_truck_seq: Number(t.seq)
-            })
-            if (error) {
-              m.innerHTML = msg('提交失败：' + error.message, false)
-              btn.disabled = false
-              btn.innerText = '提交预约'
-              return
-            }
-            const r = Array.isArray(data) ? data[0] : data
-            if (!r || !r.ok) {
-              m.innerHTML = msg((r && r.message) || '提交失败', false)
-              btn.disabled = false
-              btn.innerText = '提交预约'
-              return
-            }
-            results.push({ seq: t.seq, code: r.code })
-          }
-
-          modal.remove()
-          showWalkinCodes(results)
-        }
-      }
-
-      function showWalkinCodes(results) {
-        const box = document.createElement('div')
-        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
-        box.innerHTML = `<div style="background:#fff;border-radius:12px;padding:22px;max-width:520px;width:100%;max-height:90vh;overflow:auto;">
-          <h2 style="margin-bottom:10px;">✅ 越库排队成功</h2>
-          <p style="font-size:13px;color:#666;margin-bottom:12px;">请让对应司机扫描自己车次的二维码</p>
-          ${results.map(r => `
-            <div style="text-align:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
-              <div style="font-size:13px;color:#666;">第 ${r.seq} 车</div>
-              <div style="font-size:22px;font-weight:bold;color:#1677ff;margin:4px 0;">${r.code}</div>
-              <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent('https://bill.mahui.pw/track.html?code=' + r.code + '&v=20261123')}" style="width:150px;height:150px;" />
-            </div>`).join('')}
-          <button class="secondary" style="width:100%;" onclick="this.closest('div').parentElement.remove()">关闭</button>
-        </div>`
-        document.body.appendChild(box)
-      }
-
-      loadAll().then(render)
-    }
+    if (btnWalkin) btnWalkin.onclick = () => openWalkinModal(myVendorCode, myWhs)
 
     // 未签到拦截：按厂商或物流商判断，只要存在到仓日早于今天的待签到预约就拦截
     async function findUncheckedAppointments() {
