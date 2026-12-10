@@ -665,6 +665,29 @@ function calcCountdown(range) {
 }
 
 // ================= 填报 =================
+async function findUncheckedForVendor(vendorCode) {
+  const { data, error } = await supabase.from('bill_order')
+    .select('appointment_code, bill_type, arrival_date, arrival_time_slot, box_qty')
+    .eq('vendor_code', vendorCode)
+    .lt('arrival_date', todayBj())
+    .eq('queue_status', 'pending')
+    .not('appointment_code', 'is', null)
+    .order('arrival_date', { ascending: false })
+    .limit(20)
+  if (error) {
+    console.warn('未签到预约检查失败：', error.message)
+    return []
+  }
+  return data || []
+}
+
+function uncheckedText(rows) {
+  const lines = rows.slice(0, 6).map(r =>
+    `${r.appointment_code}（${r.arrival_date} ${r.arrival_time_slot || ''}，${r.bill_type === '无单预约' ? '越库' : '入库'}）`
+  ).join('；')
+  return `您还有 ${rows.length} 个未签到预约（未交货）：${lines}${rows.length > 6 ? ' 等' : ''}。请先签到或联系仓库处理后再提交。`
+}
+
 async function openWalkinModal(myVendorCode, myWhs) {
       const modal = document.createElement('div')
       modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;'
@@ -839,7 +862,7 @@ async function openWalkinModal(myVendorCode, myWhs) {
           const seqs = trucks.map(t => Number(t.seq))
           if (new Set(seqs).size !== seqs.length) { m.innerHTML = msg('车次不能重复', false); return }
 
-          const unchecked = await findUncheckedAppointments()
+          const unchecked = await findUncheckedForVendor(myVendorCode)
           if (unchecked.length) return m.innerHTML = msg(uncheckedText(unchecked), false)
 
           const btn = modal.querySelector('#wk-submit')
