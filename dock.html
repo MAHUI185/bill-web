@@ -85,10 +85,22 @@
   tickClock();
   setInterval(tickClock, 1000);
 
+  const params = new URLSearchParams(location.search);
+  const boardWh = (params.get('wh') || '').trim();
+  const boardKey = (params.get('k') || '').trim();
+  if (boardWh) {
+    document.getElementById('board-title').innerText = '🏭 收货码头看板 · ' + boardWh;
+    document.title = boardWh + ' 收货码头看板';
+  }
+
   async function refresh() {
+    if (!boardWh || !boardKey) {
+      document.getElementById('err').innerText = '请使用仓库专属看板链接（需 wh 和 k 参数）';
+      return;
+    }
     let data, error;
     try {
-      const res = await sb.rpc('get_dock_board');
+      const res = await sb.rpc('get_dock_board', { p_warehouse: boardWh, p_token: boardKey });
       data = res.data; error = res.error;
     } catch (e) {
       document.getElementById('err').innerText = '网络异常，重试中...';
@@ -101,12 +113,10 @@
     document.getElementById('err').innerText = '';
     document.getElementById('updated').innerText = '更新于 ' + new Date().toLocaleTimeString();
 
-    const whFilter = new URLSearchParams(location.search).get('wh') || '';
-    if (whFilter) {
-      document.getElementById('board-title').innerText = '🏭 收货码头看板 · ' + whFilter;
-      document.title = whFilter + ' 收货码头看板';
+    const rows = data || [];
+    if (!rows.length) {
+      document.getElementById('err').innerText = '看板链接无效，或该仓暂无数据';
     }
-    const rows = (data || []).filter(r => !whFilter || r.warehouse_code === whFilter);
     const calling = rows.filter(r => r.status === 'calling');
     const free = rows.filter(r => r.status === 'free');
     const waiting = rows.filter(r => r.status === 'waiting');

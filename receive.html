@@ -65,7 +65,7 @@
 <header>
   <div>
     <h1>🚚 收货工作台</h1>
-    <div class="sub"><span id="who">未登录</span><a id="logout" href="javascript:void(0)" style="display:none;">退出登录</a></div>
+    <div class="sub"><span id="who">未登录</span><a id="logout" href="javascript:void(0)" style="display:none;">退出登录</a><a id="board-link" href="javascript:void(0)" style="display:none;">码头看板</a></div>
   </div>
   <div class="clock" id="clock">--:--</div>
 </header>
@@ -181,6 +181,16 @@
     $('workbench').style.display = 'block';
     $('logout').style.display = 'inline';
     $('who').innerText = '收货员：' + (me.name || '') + (me.warehouse_code ? '（' + me.warehouse_code + '）' : '');
+    const bl = $('board-link');
+    if (me.warehouse_code && me.board_token) {
+      bl.style.display = 'inline';
+      bl.onclick = () => window.open(
+        './dock.html?wh=' + encodeURIComponent(me.warehouse_code) + '&k=' + encodeURIComponent(me.board_token),
+        '_blank'
+      );
+    } else {
+      bl.style.display = 'none';
+    }
     if (timer) clearInterval(timer);
     load();
     loadStats();

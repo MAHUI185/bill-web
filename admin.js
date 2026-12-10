@@ -3081,7 +3081,7 @@ async function renderWh(v) {
             <td>${r.warehouse_name}</td><td>${r.region||''}</td>
             <td>${r.default_store_code||'-'}</td>
             <td>${r.status===1?'启用':'停用'}</td>
-            <td>${isSuper() ? `<button class="small danger" data-del-wh="${r.id}" data-code="${r.warehouse_code}">删除</button>` : ''}</td>
+            <td>${isSuper() ? `<button class="small secondary" data-copy-board="${r.warehouse_code}">看板链接</button> <button class="small danger" data-del-wh="${r.id}" data-code="${r.warehouse_code}">删除</button>` : ''}</td>
           </tr>`).join('')}</tbody>
         </table>
       </div>
@@ -3233,6 +3233,23 @@ async function renderWh(v) {
       document.getElementById('l-msg').innerHTML = ctx.msg('已新增', true)
       renderAll()
     }
+
+    v.querySelectorAll('[data-copy-board]').forEach(b => {
+      b.onclick = (e) => {
+        e.stopPropagation()
+        const row = list.find(x => x.warehouse_code === b.dataset.copyBoard)
+        if (!row?.board_token) return alert('该仓库还没有看板密钥，请刷新页面后重试')
+        const url = location.origin + '/dock.html?wh=' +
+          encodeURIComponent(row.warehouse_code) + '&k=' + encodeURIComponent(row.board_token)
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(url)
+            .then(() => alert('看板链接已复制：\n' + url))
+            .catch(() => prompt('复制看板链接', url))
+        } else {
+          prompt('复制看板链接', url)
+        }
+      }
+    })
 
     v.querySelectorAll('[data-del-wh]').forEach(b => {
       b.onclick = async () => {
@@ -5211,9 +5228,13 @@ async function renderDockQueue(v) {
     document.getElementById('btn-next').onclick = () => { if (page + 1 < totalPages) { page++; loadData() } }
 
     document.getElementById('btn-receive').onclick = openReceiveQr
-    document.getElementById('btn-dock-board').onclick = () => {
+    document.getElementById('btn-dock-board').onclick = async () => {
       const wh = ctx.adminWarehouse || ''
-      window.open('./dock.html' + (wh ? '?wh=' + encodeURIComponent(wh) : ''), '_blank')
+      if (!wh) return alert('请先选择一个仓库，再打开码头看板')
+      const { data, error } = await ctx.supabase.from('warehouse')
+        .select('board_token').eq('warehouse_code', wh).maybeSingle()
+      if (error || !data?.board_token) return alert('该仓库还没有看板密钥，请到基础数据查看')
+      window.open('./dock.html?wh=' + encodeURIComponent(wh) + '&k=' + encodeURIComponent(data.board_token), '_blank')
     }
     document.getElementById('btn-push-next').onclick = () => pushNext(ctx.adminWarehouse || null)
 
