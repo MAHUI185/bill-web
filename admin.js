@@ -81,9 +81,7 @@ export async function renderAdmin(view, context) {
     `
   } else if (context.currentRole === 'admin') {
     menuHtml = `
-      <button data-t="bills" class="active">单据管理</button>
-      <button data-t="qc">质检报告</button>
-      <button data-t="vendors">厂商管理</button>
+      <button data-t="vendors" class="active">厂商管理</button>
       <button data-t="logistics">物流商管理</button>
     `
   } else {
@@ -91,6 +89,8 @@ export async function renderAdmin(view, context) {
       <button data-t="bills" class="active">单据管理</button>
     `
   }
+
+  const defaultTab = context.currentRole === 'admin' ? 'vendors' : 'bills'
 
   view.innerHTML = `
     <div class="card">
@@ -127,11 +127,11 @@ export async function renderAdmin(view, context) {
     whSel.onchange = () => {
       ctx.adminWarehouse = whSel.value
       localStorage.setItem('admin_wh', whSel.value)
-      const active = document.querySelector('#admin-tabs button.active')?.dataset.t || 'bills'
+      const active = document.querySelector('#admin-tabs button.active')?.dataset.t || defaultTab
       renderTab(active)
     }
   }
-  renderTab('bills')
+  renderTab(defaultTab)
 }
 
 async function renderTab(key) {
