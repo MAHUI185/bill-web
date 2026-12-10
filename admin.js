@@ -43,13 +43,17 @@ export async function renderAdmin(view, context) {
   ctx.operatorName = operatorName
 
   let adminWhs = []
+  let adminFeatureSet = new Set()
   if (context.currentRole === 'super_admin') {
     const { data } = await context.supabase.from('warehouse')
       .select('warehouse_code, warehouse_name').eq('status', 1).order('warehouse_code')
     adminWhs = data || []
   } else {
     const { data: vw } = await context.supabase.from('vendor_warehouse')
-      .select('warehouse_code').eq('vendor_id', context.currentUser.id)
+      .select('warehouse_code, features').eq('vendor_id', context.currentUser.id)
+    ;(vw || []).forEach(x => {
+      ;(x.features || []).forEach(f => adminFeatureSet.add(f))
+    })
     const codes = (vw || []).map(x => x.warehouse_code)
     if (codes.length) {
       const { data } = await context.supabase.from('warehouse')
@@ -66,6 +70,7 @@ export async function renderAdmin(view, context) {
   ctx.adminWhs = adminWhs.map(w => w.warehouse_code)
 
   let menuHtml = ''
+  let defaultTab = 'bills'
   if (context.currentRole === 'super_admin') {
     menuHtml = `
       <button data-t="bills" class="active">单据管理</button>
@@ -79,18 +84,21 @@ export async function renderAdmin(view, context) {
       <button data-t="ann">公告管理</button>
       <button data-t="sys">系统配置</button>
     `
+    defaultTab = 'bills'
   } else if (context.currentRole === 'admin') {
-    menuHtml = `
-      <button data-t="vendors" class="active">厂商管理</button>
-      <button data-t="logistics">物流商管理</button>
-    `
+    let keys = ADMIN_MENU_FEATURES.map(([k]) => k).filter(k => adminFeatureSet.has(k))
+    if (!keys.length) keys = DEFAULT_ADMIN_FEATURES.slice()
+    const labelMap = Object.fromEntries(ADMIN_MENU_FEATURES)
+    menuHtml = keys.map((k, i) =>
+      `<button data-t="${k}" ${i === 0 ? 'class="active"' : ''}>${labelMap[k] || k}</button>`
+    ).join('')
+    defaultTab = keys[0] || 'vendors'
   } else {
     menuHtml = `
       <button data-t="bills" class="active">单据管理</button>
     `
+    defaultTab = 'bills'
   }
-
-  const defaultTab = context.currentRole === 'admin' ? 'vendors' : 'bills'
 
   view.innerHTML = `
     <div class="card">
@@ -158,6 +166,15 @@ async function renderTab(key) {
 function isSuper() {
   return ctx.currentRole === 'super_admin'
 }
+
+const ADMIN_MENU_FEATURES = [
+  ['vendors', '厂商管理'],
+  ['logistics', '物流商管理'],
+  ['bills', '单据管理'],
+  ['qc', '质检报告'],
+  ['billing', '财务对账']
+]
+const DEFAULT_ADMIN_FEATURES = ['vendors', 'logistics']
 
 // 普通管理员只允许看到自己授权仓库
 function accessibleWhs(list) {
@@ -1884,7 +1901,7 @@ async function renderVendors(v) {
       <td>
         <button class="small secondary" data-act="edit" data-id="${p.id}">修改</button>
         <button class="small secondary" data-act="toggle" data-id="${p.id}" data-enable="${p.status===1?'0':'1'}">${p.status===1?'禁用':'启用'}</button>
-        <button class="small secondary" data-act="grant" data-id="${p.id}" data-code="${p.vendor_code}">授权</button>
+        <button class="small secondary" data-act="grant" data-id="${p.id}" data-code="${p.vendor_code}">授权仓库与功能</button>
         <button class="small secondary" data-act="reset" data-id="${p.id}" data-code="${p.vendor_code}">重置密码</button>
         ${isSuper() ? `<button class="small danger" data-act="del" data-id="${p.id}" data-code="${p.vendor_code}">删除</button>` : ''}
       </td>
@@ -2637,7 +2654,7 @@ async function renderAdmins(v) {
   let adminProfiles = []
   if (adminIds.length) {
     const { data: vw } = await ctx.supabase.from('vendor_warehouse')
-      .select('vendor_id, vendor_code, warehouse_code').in('vendor_id', adminIds)
+      .select('vendor_id, vendor_code, warehouse_code, features').in('vendor_id', adminIds)
     adminWarehouses = vw || []
     const { data: vps } = await ctx.supabase.from('vendor_profile')
       .select('id, vendor_code').in('id', adminIds)
@@ -2646,10 +2663,13 @@ async function renderAdmins(v) {
   const whName = new Map((whs || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
   const whByAdmin = new Map()
   const codeByAdmin = new Map()
+  const featByAdmin = new Map()
   adminWarehouses.forEach(r => {
     if (!whByAdmin.has(r.vendor_id)) whByAdmin.set(r.vendor_id, [])
     whByAdmin.get(r.vendor_id).push(r.warehouse_code)
     if (r.vendor_code) codeByAdmin.set(r.vendor_id, r.vendor_code)
+    if (!featByAdmin.has(r.vendor_id)) featByAdmin.set(r.vendor_id, new Set())
+    ;(r.features || []).forEach(f => featByAdmin.get(r.vendor_id).add(f))
   })
   adminProfiles.forEach(p => codeByAdmin.set(p.id, p.vendor_code))
 
@@ -2672,6 +2692,16 @@ async function renderAdmins(v) {
           ${(whs||[]).map(w=>`<option value="${w.warehouse_code}">${w.warehouse_name}</option>`).join('')}
         </select>
       </div>
+      <div class="row" style="margin-top:8px;">
+        <div style="flex:1 1 100%;">
+          <label>后台功能</label>
+          <div id="ad-feats" style="display:flex;flex-wrap:wrap;gap:10px;font-size:13px;color:#555;padding-top:4px;">
+            ${ADMIN_MENU_FEATURES.map(([k,label]) => `<label style="display:flex;align-items:center;gap:4px;">
+              <input type="checkbox" class="adm-feat" value="${k}" ${DEFAULT_ADMIN_FEATURES.includes(k) ? 'checked' : ''} /> ${label}
+            </label>`).join('')}
+          </div>
+        </div>
+      </div>
       <button id="btn-create-admin">创建管理员</button>
       <div id="admin-create-msg"></div>
     </div>
@@ -2679,12 +2709,13 @@ async function renderAdmins(v) {
       <h2>管理员列表（${(admins||[]).length}）</h2>
       <div class="scroll">
         <table>
-          <tr><th>姓名</th><th>手机</th><th>角色</th><th>负责仓库</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
+          <tr><th>姓名</th><th>手机</th><th>角色</th><th>负责仓库</th><th>后台功能</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
           <tbody>${(admins||[]).map(a => `<tr>
             <td>${a.name || ''}</td>
             <td>${a.phone || ''}</td>
             <td>${a.role === 'super_admin' ? '超管' : a.role === 'admin' ? '管理员' : '助理'}</td>
             <td>${a.role === 'super_admin' ? '全部' : ((whByAdmin.get(a.id) || []).map(c => whName.get(c) || c).join('、') || '<span style="color:#999;">未分配</span>')}</td>
+            <td>${a.role === 'super_admin' ? '全部' : (Array.from(featByAdmin.get(a.id) || []).map(k => (Object.fromEntries(ADMIN_MENU_FEATURES)[k] || k)).join('、') || '<span style="color:#999;">未配置</span>')}</td>
             <td>${a.status===1?'<span class="stat ok">启用</span>':'<span class="stat no">禁用</span>'}</td>
             <td>${a.created_at ? new Date(a.created_at).toLocaleString() : ''}</td>
             <td>
@@ -2693,7 +2724,7 @@ async function renderAdmins(v) {
               <button class="small secondary" data-act="pwd" data-id="${a.id}" data-name="${a.name||''}">重置密码</button>
               ${isSuper() ? `<button class="small danger" data-act="del" data-id="${a.id}" data-name="${a.name||''}">删除</button>` : ''}
             </td>
-          </tr>`).join('') || '<tr><td colspan="7">无数据</td></tr>'}</tbody>
+          </tr>`).join('') || '<tr><td colspan="8">无数据</td></tr>'}</tbody>
         </table>
       </div>
     </div>
@@ -2714,6 +2745,7 @@ async function renderAdmins(v) {
     const pwd = elPwd.value || ''
     const role = elRole?.value || 'admin'
     const whSel = elWh ? Array.from(elWh.selectedOptions).map(o => o.value) : []
+    const features = Array.from(document.querySelectorAll('#ad-feats .adm-feat:checked')).map(x => x.value)
 
     if (!login) { msgEl.innerHTML = ctx.msg('请填写登录名', false); return }
     if (!name) { msgEl.innerHTML = ctx.msg('请填写姓名', false); return }
@@ -2725,6 +2757,9 @@ async function renderAdmins(v) {
     if (role !== 'super_admin' && !whSel.length) {
       msgEl.innerHTML = ctx.msg('请选择负责仓库', false); return
     }
+    if (role !== 'super_admin' && !features.length) {
+      msgEl.innerHTML = ctx.msg('请选择后台功能', false); return
+    }
 
     msgEl.innerHTML = ctx.msg('创建中...', true)
 
@@ -2735,7 +2770,7 @@ async function renderAdmins(v) {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${session.access_token}`
       },
-      body: JSON.stringify({ login_name: login, password: pwd, name, phone, role, warehouse_codes: whSel })
+      body: JSON.stringify({ login_name: login, password: pwd, name, phone, role, warehouse_codes: whSel, features })
     })
     const json = await res.json()
     if (res.ok) {
@@ -2777,6 +2812,14 @@ async function renderAdmins(v) {
                 <select id="ae-wh" multiple style="height:90px;">
                   ${(whs || []).map(w => `<option value="${w.warehouse_code}" ${(whByAdmin.get(a.id) || []).includes(w.warehouse_code) ? 'selected' : ''}>${w.warehouse_name || w.warehouse_code}</option>`).join('')}
                 </select>
+              </div>
+              <div style="flex:1 1 100%;">
+                <label>后台功能</label>
+                <div id="ae-feats" style="display:flex;flex-wrap:wrap;gap:10px;font-size:13px;color:#555;padding-top:4px;">
+                  ${ADMIN_MENU_FEATURES.map(([k, label]) => `<label style="display:flex;align-items:center;gap:4px;">
+                    <input type="checkbox" class="ae-feat" value="${k}" ${Array.from(featByAdmin.get(a.id) || []).includes(k) ? 'checked' : ''} /> ${label}
+                  </label>`).join('')}
+                </div>
               </div>` : ''}
             </div>
             <button id="btn-ae-save">保存</button>
@@ -2793,10 +2836,15 @@ async function renderAdmins(v) {
             msgEl.innerHTML = ctx.msg('角色不合法', false); return
           }
           let whSel = []
+          let feats = []
           if (isSuper()) {
             whSel = Array.from(document.getElementById('ae-wh')?.selectedOptions || []).map(o => o.value)
+            feats = Array.from(document.querySelectorAll('#ae-feats .ae-feat:checked')).map(x => x.value)
             if (role !== 'super_admin' && !whSel.length) {
               msgEl.innerHTML = ctx.msg('请选择负责仓库', false); return
+            }
+            if (role !== 'super_admin' && !feats.length) {
+              msgEl.innerHTML = ctx.msg('请选择后台功能', false); return
             }
           }
           const { error } = await ctx.supabase.from('admin_users')
@@ -2815,7 +2863,8 @@ async function renderAdmins(v) {
                     vendor_id: id,
                     vendor_code: vendorCode,
                     warehouse_code: wh,
-                    is_default: i === 0
+                    is_default: i === 0,
+                    features: feats
                   }))
                 )
                 if (whErr) {
@@ -2824,7 +2873,7 @@ async function renderAdmins(v) {
               }
             }
           }
-          await logOp('update_admin', '管理员 ' + name, { fields: ['name','phone','role'], warehouse_codes: whSel })
+          await logOp('update_admin', '管理员 ' + name, { fields: ['name','phone','role'], warehouse_codes: whSel, features: feats })
           alert('已保存')
           renderTab('admins')
         }
