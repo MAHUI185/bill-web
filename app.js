@@ -424,13 +424,24 @@ async function renderMain() {
         </div>
       ` : ''}
       <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto;">
-        ${isPlainVendor && vendorWarehouses.length > 1 ? `<select id="vendor-wh" title="当前仓库" style="margin:0;">
-          ${vendorWarehouses.map(w => `<option value="${w.warehouse_code}" ${w.warehouse_code === selectedVendorWh ? 'selected' : ''}>${w.warehouse_code} ${w.warehouse_name || ''}</option>`).join('')}
-        </select>` : ''}
         <button class="secondary" id="btn-logout" style="flex:0 0 auto;">退出登录</button>
       </div>
     </div>
-    <div class="nav" id="nav"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+      <div class="nav" id="nav" style="margin-bottom:0;flex:1;min-width:0;"></div>
+      ${isPlainVendor && vendorWarehouses.length ? `
+        <div style="flex:0 0 auto;display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#eff6ff 0%,#e6f4ff 100%);border:1px solid #91caff;border-radius:12px;padding:7px 14px;box-shadow:0 2px 10px rgba(22,119,255,.10);">
+          <span style="font-size:18px;line-height:1;">🏭</span>
+          <div style="display:flex;flex-direction:column;gap:1px;min-width:0;">
+            <span style="font-size:10px;color:#64748b;letter-spacing:.08em;line-height:1;">当前仓库</span>
+            ${vendorWarehouses.length > 1
+              ? `<select id="vendor-wh" title="切换仓库" style="border:none;background:transparent;color:#1677ff;font-size:15px;font-weight:700;margin:0;padding:0 2px 0 0;line-height:1.25;cursor:pointer;outline:none;min-width:0;">
+                  ${vendorWarehouses.map(w => `<option value="${w.warehouse_code}" ${w.warehouse_code === selectedVendorWh ? 'selected' : ''}>${w.warehouse_code} ${w.warehouse_name || ''}</option>`).join('')}
+                </select>`
+              : `<span style="font-size:15px;font-weight:700;color:#1677ff;white-space:nowrap;">${vendorWarehouses[0].warehouse_code} ${vendorWarehouses[0].warehouse_name || ''}</span>`}
+          </div>
+        </div>` : ''}
+    </div>
     <div id="view"></div>`
 
   document.getElementById('btn-logout').onclick = async () => {
