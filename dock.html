@@ -16,45 +16,59 @@
   }
   #board {
     width: 100%;
-    padding: clamp(14px, 1.6vw, 40px) clamp(16px, 1.8vw, 44px) clamp(24px, 2.4vh, 48px);
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(12px, 1.3vw, 32px) clamp(14px, 1.5vw, 36px) clamp(20px, 2vh, 40px);
     transform-origin: top left;
   }
   header {
     display: flex; align-items: center; justify-content: space-between;
     gap: clamp(10px, 1vw, 24px); flex-wrap: wrap;
-    margin-bottom: clamp(12px, 1.4vh, 28px);
+    margin-bottom: clamp(10px, 1.2vh, 24px);
   }
-  h1 { font-size: clamp(24px, 2.1vw, 52px); letter-spacing: .08em; }
-  .clock { font-size: clamp(22px, 1.8vw, 44px); color: #38bdf8; font-variant-numeric: tabular-nums; }
-  .stats { display: flex; align-items: baseline; flex-wrap: wrap; gap: clamp(8px, .7vw, 16px); font-size: clamp(13px, .8vw, 20px); color: #94a3b8; }
-  .stats b { color: #fbbf24; font-size: clamp(18px, 1.15vw, 30px); margin: 0 4px; }
+  h1 { font-size: clamp(28px, 2.4vw, 60px); letter-spacing: .06em; }
+  .clock { font-size: clamp(24px, 1.9vw, 46px); color: #38bdf8; font-variant-numeric: tabular-nums; }
+  .stats { display: flex; align-items: baseline; flex-wrap: wrap; gap: clamp(8px, .7vw, 16px); font-size: clamp(14px, .95vw, 22px); color: #94a3b8; }
+  .stats b { color: #fbbf24; font-size: clamp(20px, 1.35vw, 34px); margin: 0 4px; }
   .fs-btn {
     background: #111c2e; color: #38bdf8; border: 1px solid #334155;
     border-radius: 10px; cursor: pointer; font-family: inherit; font-weight: 600; white-space: nowrap;
     padding: clamp(7px, .6vw, 12px) clamp(12px, 1vw, 22px);
-    font-size: clamp(14px, .85vw, 22px);
+    font-size: clamp(14px, .95vw, 22px);
   }
   .fs-btn:hover, .fs-btn:focus { outline: 3px solid #38bdf8; outline-offset: 2px; }
-  h2 { font-size: clamp(16px, 1.15vw, 28px); margin: clamp(14px, 1.6vh, 30px) 0 clamp(8px, .8vh, 14px); color: #94a3b8; letter-spacing: .08em; }
-  .docks { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(220px, 17vw, 400px), 1fr)); gap: clamp(10px, 1vw, 20px); }
+
+  .board-main { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(14px, 1.5vw, 30px); align-items: start; }
+  .col-left, .col-right { min-width: 0; }
+  h2 { font-size: clamp(17px, 1.25vw, 30px); margin: clamp(12px, 1.4vh, 26px) 0 clamp(8px, .8vh, 14px); color: #94a3b8; letter-spacing: .06em; }
+  .board-main h2:first-child { margin-top: 0; }
+
+  .docks { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(230px, 15vw, 380px), 1fr)); gap: clamp(10px, 1vw, 20px); }
   .dock { background: #111c2e; border: 1px solid #1e293b; border-radius: clamp(10px, .8vw, 18px); padding: clamp(12px, 1.1vw, 24px); min-height: clamp(110px, 13vh, 220px); }
   .dock.busy { border-color: #f97316; background: #1f1307; }
-  .dock .name { font-size: clamp(18px, 1.2vw, 30px); font-weight: bold; color: #f97316; margin-bottom: clamp(6px, .6vw, 12px); }
-  .dock .code { font-size: clamp(24px, 1.7vw, 44px); font-weight: bold; color: #fbbf24; letter-spacing: .06em; }
-  .dock .meta { font-size: clamp(13px, .85vw, 22px); color: #cbd5e1; margin-top: clamp(4px, .5vw, 10px); line-height: 1.6; }
+  .dock .name { font-size: clamp(19px, 1.35vw, 32px); font-weight: bold; color: #f97316; margin-bottom: clamp(6px, .6vw, 12px); }
+  .dock .code { font-size: clamp(26px, 1.9vw, 46px); font-weight: bold; color: #fbbf24; letter-spacing: .05em; }
+  .dock .meta { font-size: clamp(14px, 1vw, 23px); color: #cbd5e1; margin-top: clamp(4px, .5vw, 10px); line-height: 1.6; }
   .dock .meta span { color: #94a3b8; }
+
   .waiting { background: #111c2e; border: 1px solid #1e293b; border-radius: clamp(10px, .8vw, 18px); overflow: hidden; }
-  .waiting table { width: 100%; border-collapse: collapse; font-size: clamp(14px, .9vw, 24px); }
-  .waiting th, .waiting td { padding: clamp(9px, .85vh, 18px) clamp(12px, 1vw, 24px); text-align: left; border-bottom: 1px solid #1e293b; }
-  .waiting th { color: #94a3b8; font-weight: normal; font-size: clamp(12px, .75vw, 20px); }
-  .waiting td.pos { color: #38bdf8; font-weight: bold; font-size: clamp(18px, 1.15vw, 32px); width: clamp(50px, 4vw, 90px); }
+  .waiting table { width: 100%; border-collapse: collapse; font-size: clamp(15px, 1.05vw, 26px); }
+  .waiting th, .waiting td { padding: clamp(9px, .85vh, 18px) clamp(8px, .7vw, 14px); text-align: left; border-bottom: 1px solid #1e293b; }
+  .waiting th { color: #94a3b8; font-weight: normal; font-size: clamp(12px, .85vw, 20px); }
+  .waiting td.pos { color: #38bdf8; font-weight: bold; font-size: clamp(19px, 1.3vw, 34px); width: clamp(50px, 4vw, 90px); }
   .waiting td.code { color: #fbbf24; font-weight: bold; }
-  .empty { color: #475569; text-align: center; padding: clamp(18px, 2.2vh, 40px); font-size: clamp(14px, .9vw, 24px); }
+  .empty { color: #475569; text-align: center; padding: clamp(18px, 2.2vh, 40px); font-size: clamp(14px, .95vw, 24px); }
   .free { display: flex; flex-wrap: wrap; gap: clamp(8px, .7vw, 16px); }
-  .chip { background: #052e16; border: 1px solid #166534; color: #4ade80; padding: clamp(8px, .7vw, 16px) clamp(12px, 1vw, 24px); border-radius: 999px; font-size: clamp(14px, .9vw, 24px); }
+  .chip { background: #052e16; border: 1px solid #166534; color: #4ade80; padding: clamp(8px, .7vw, 16px) clamp(12px, 1vw, 24px); border-radius: 999px; font-size: clamp(15px, 1vw, 25px); }
   .chip span { color: #64748b; font-size: clamp(11px, .65vw, 16px); margin-left: 4px; }
-  .err { color: #f87171; margin-top: clamp(10px, 1.2vh, 20px); font-size: clamp(12px, .75vw, 20px); }
+  .err { color: #f87171; margin-top: clamp(8px, 1vh, 16px); font-size: clamp(12px, .8vw, 20px); }
   .updated { position: fixed; right: clamp(12px, 1vw, 28px); bottom: clamp(8px, .8vh, 16px); font-size: clamp(10px, .65vw, 14px); color: #475569; }
+
+  @media (max-width: 1100px) {
+    .board-main { grid-template-columns: 1fr; }
+    #board { min-height: auto; }
+  }
 </style>
 <script src="./supabase-js.js"></script>
 </head>
@@ -70,12 +84,15 @@
   <button id="btn-fullscreen" class="fs-btn" type="button" autofocus>⛶ 全屏</button>
 </header>
 
+<main class="board-main">
+<section class="col-left">
 <h2>卸货中</h2>
 <div class="docks" id="docks"></div>
 
 <h2>空闲码头</h2>
 <div class="free" id="free-docks"></div>
-
+</section>
+<section class="col-right">
 <h2>等待叫车</h2>
 <div class="waiting">
   <table>
@@ -83,6 +100,8 @@
     <tbody id="waiting-body"></tbody>
   </table>
 </div>
+</section>
+</main>
 
 <div class="err" id="err"></div>
 </div>
