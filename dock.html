@@ -6,12 +6,18 @@
 <title>码头看板</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; min-height: 100%; }
+  html, body { width: 100%; height: 100%; }
   body {
     background: #0b1220; color: #e2e8f0;
     font-family: -apple-system, "Microsoft YaHei", sans-serif;
     min-height: 100vh; min-height: 100dvh;
+    overflow: hidden;
+    padding: 0;
+  }
+  #board {
+    width: 100%;
     padding: clamp(14px, 1.6vw, 40px) clamp(16px, 1.8vw, 44px) clamp(24px, 2.4vh, 48px);
+    transform-origin: top left;
   }
   header {
     display: flex; align-items: center; justify-content: space-between;
@@ -53,6 +59,7 @@
 <script src="./supabase-js.js"></script>
 </head>
 <body>
+<div id="board">
 <header>
   <div>
     <h1 id="board-title">🏭 收货码头看板</h1>
@@ -78,6 +85,7 @@
 </div>
 
 <div class="err" id="err"></div>
+</div>
 
 <script>
 (function () {
@@ -142,8 +150,30 @@
     document.title = display + ' 收货码头看板';
   }
 
-  async function refresh() {
-    if (!boardWh || !boardKey) {
+  function fitBoard() {
+    const wrap = document.getElementById('board');
+    if (!wrap) return;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    if (!vh) return;
+    wrap.style.transform = 'none';
+    wrap.style.width = '100%';
+    const h = wrap.scrollHeight;
+    if (!h || h <= vh) return;
+    let scale = vh / h;
+    for (let i = 0; i < 3; i++) {
+      wrap.style.width = (100 / scale) + '%';
+      wrap.style.transform = 'scale(' + scale + ')';
+      const nh = wrap.scrollHeight;
+      const need = vh / nh;
+      if (need >= scale - 0.01) break;
+      scale = need;
+    }
+    wrap.style.width = (100 / scale) + '%';
+    wrap.style.transform = 'scale(' + scale + ')';
+    wrap.style.transformOrigin = 'top left';
+  }
+
+  async function refresh() {    if (!boardWh || !boardKey) {
       document.getElementById('err').innerText = '请使用仓库专属看板链接（需 wh 和 k 参数）';
       return;
     }
@@ -208,7 +238,13 @@
         <td>${esc(r.slot || '-')}</td>
         <td>${r.check_in_time ? new Date(r.check_in_time).toLocaleTimeString() + '（等 ' + minutesSince(r.check_in_time) + '）' : '-'}</td>
       </tr>`).join('') || '<tr><td colspan="6" class="empty">暂无排队车辆</td></tr>';
+
+    fitBoard();
   }
+
+  window.addEventListener('resize', fitBoard);
+  document.addEventListener('fullscreenchange', () => setTimeout(fitBoard, 120));
+  document.addEventListener('webkitfullscreenchange', () => setTimeout(fitBoard, 120));
 
   refresh();
   setInterval(refresh, 5000);
