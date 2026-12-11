@@ -510,9 +510,10 @@ async function renderMain() {
     activeHeartbeatTimer = setInterval(beat, 3 * 60 * 1000)
   }
 
-  // ★ 公告弹窗检查 (仅厂商和物流商)
+  // ★ 公告与叫车超时提醒检查 (仅厂商和物流商)
   if (!isAdmin) {
     checkAnnouncements()
+    checkVendorNotices()
   }
 
   if (currentRole === 'super_admin') return; 
@@ -547,7 +548,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261210d')
+      const mod = await import('./admin.js?v=20261211a')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -2996,7 +2997,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261210d')
+        const mod = await import('./admin.js?v=20261211a')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
@@ -3362,6 +3363,48 @@ async function renderQC(view) {
 }
 
 // ================= 公告强弹窗逻辑 =================
+async function checkVendorNotices() {
+  try {
+    const { data } = await supabase.from('vendor_notice')
+      .select('*')
+      .eq('is_read', false)
+      .order('created_at', { ascending: false })
+      .limit(3)
+    if (!data || !data.length) return
+    for (const n of data) {
+      await showVendorNotice(n)
+    }
+  } catch (e) {
+    console.error('检查叫车提醒失败', e)
+  }
+}
+
+function showVendorNotice(n) {
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  return new Promise((resolve) => {
+    const modal = document.createElement('div')
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99998;display:flex;align-items:center;justify-content:center;padding:20px;'
+    modal.innerHTML = `
+      <div style="background:#fff;border-radius:10px;max-width:460px;width:100%;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25);">
+        <div style="background:#ea580c;color:#fff;padding:14px 18px;">
+          <h2 style="margin:0;font-size:17px;color:#fff;">⚠ ${esc(n.title || '叫车超时提醒')}</h2>
+        </div>
+        <div style="padding:20px;font-size:14px;line-height:1.7;color:#333;white-space:pre-wrap;">${esc(n.message || '')}</div>
+        <div style="padding:12px 18px;border-top:1px solid #eee;background:#fafafa;text-align:right;">
+          <button id="btn-notice-read" style="background:#ea580c;color:#fff;border:none;padding:8px 22px;border-radius:6px;font-size:14px;cursor:pointer;">我已知晓</button>
+        </div>
+      </div>`
+    document.body.appendChild(modal)
+    document.getElementById('btn-notice-read').onclick = async () => {
+      const btn = document.getElementById('btn-notice-read')
+      btn.disabled = true
+      try { await supabase.from('vendor_notice').update({ is_read: true }).eq('id', n.id) } catch (e) {}
+      modal.remove()
+      resolve()
+    }
+  })
+}
+
 async function checkAnnouncements() {
   try {
     // 1. 查生效中的公告

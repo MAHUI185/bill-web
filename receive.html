@@ -18,6 +18,9 @@
   .cards { display: flex; flex-direction: column; gap: 10px; }
   .card { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.06); border-left: 4px solid #cbd5e1; }
   .card.calling { border-left-color: #f97316; }
+  .card.calling.late { border-left-color: #dc2626; }
+  .card.calling .late { color: #dc2626; font-weight: bold; }
+  .warn { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 8px; }
   .card.priority { border-left-color: #16a34a; background: #f0fdf4; }
   .stats-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
   .stats-tabs button { flex: 1; padding: 9px 0; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #475569; font-size: 14px; }
@@ -36,6 +39,7 @@
   .btn.green { background: #16a34a; }
   .btn.blue { background: #1677ff; }
   .btn.red { background: #dc2626; }
+  .btn.orange { background: #ea580c; }
   .btn:active { opacity: .8; }
   .empty { color: #94a3b8; text-align: center; padding: 18px; font-size: 14px; background: #fff; border-radius: 12px; }
   .msg { margin: 10px 16px 0; color: #b91c1c; font-size: 13px; }
@@ -354,17 +358,22 @@
     $('calling-list').innerHTML = calling.map(v => {
       const ownerId = v.call_receiver_id;
       const mine = !ownerId || !(me && me.receiver_id) || String(ownerId) === String(me.receiver_id);
+      const callMins = v.call_time ? Math.max(0, Math.floor((Date.now() - new Date(v.call_time).getTime()) / 60000)) : 0;
+      const late = callMins >= 10;
+      const relCount = Number(v.call_release_count) || 0;
       return `
-      <div class="card calling">
+      <div class="card calling ${late ? 'late' : ''}">
         <div class="top">
           <span class="dock">${esc(v.assigned_dock || '未分配码头')}</span>
           <span class="code">${esc(v.appointment_code)}</span>
         </div>
         <div class="meta">
           ${esc(v.vendor_name || '-')} · <b>${v.boxes}</b> 箱<br>
-          ${esc(v.slot || '')}${v.call_time ? ' · 已卸货 ' + minutesSince(v.call_time) + ' 分钟' : ''}
+          ${esc(v.slot || '')}${v.call_time ? ' · 已叫车 <b class="' + (late ? 'late' : '') + '">' + callMins + ' 分钟' + (late ? '（超时）' : '') + '</b>' : ''}
           ${v.call_receiver_name ? '<br>叫车人：' + esc(v.call_receiver_name) : ''}
         </div>
+        ${relCount >= 2 ? `<div class="warn">该车已释放 ${relCount} 次，请先联系司机确认能否到仓</div>` : ''}
+        ${mine ? `<button class="btn orange" data-release="${esc(v.appointment_code)}" style="margin-bottom:8px;">司机未到，释放码头</button>` : ''}
         <button class="btn green" data-done="${esc(v.appointment_code)}"
           ${mine ? '' : 'disabled style="opacity:.45;"'}>
           ${mine ? '完成收货' : '由 ' + esc(v.call_receiver_name || '他人') + ' 叫车'}
@@ -391,6 +400,9 @@
 
     document.querySelectorAll('[data-done]').forEach(b => {
       b.onclick = () => finishVehicle(b.dataset.done);
+    });
+    document.querySelectorAll('[data-release]').forEach(b => {
+      b.onclick = () => releaseCall(b.dataset.release);
     });
     document.querySelectorAll('[data-call]').forEach(b => {
       b.onclick = () => callVehicle(b.dataset.call, b.dataset.wh);
@@ -433,6 +445,17 @@
       await load();
     } catch (e) {
       alert('叫车失败：' + (e.message || e));
+    }
+  }
+
+  async function releaseCall(code) {
+    if (!confirm('确认司机未到，释放码头并重新排队？\n\n车辆不会取消预约，回到原排队位置，可再次叫车。')) return;
+    try {
+      const r = await rpcOne('receiver_release_call', { p_token: token, p_code: code, p_reason: '司机未到' });
+      if (!r || !r.ok) return alert((r && r.message) || '释放失败');
+      await load();
+    } catch (e) {
+      alert('释放失败：' + (e.message || e));
     }
   }
 

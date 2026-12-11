@@ -285,7 +285,8 @@ const ACTION_CN = {
   create_deadline: '新增提报时间段', delete_deadline: '删除提报时间段', create_holiday: '新增节假日', delete_holiday: '删除节假日',
   create_bypass: '新增强制放行', delete_bypass: '删除强制放行', save_cleanup_config: '修改清理配置',
   save_system_config: '保存系统配置', delete_system_config: '删除系统配置', add_version: '新增版本记录',
-  publish_announcement: '发布公告', archive_announcement: '下线公告'
+  publish_announcement: '发布公告', archive_announcement: '下线公告',
+  release: '释放码头'
 }
 
 // ================= 1. 提报进度 =================
@@ -4192,7 +4193,7 @@ async function renderLogs(v) {
       el.innerHTML = `<p style="color:#cf1322;">加载失败：${error.message}</p>`
       return
     }
-    const ACTION = { checkin: '签到', call: '叫车', done: '完成收货', reject: '拒收' }
+    const ACTION = { checkin: '签到', call: '叫车', done: '完成收货', reject: '拒收', release: '释放码头' }
     el.innerHTML = `
       <div class="scroll">
         <table>

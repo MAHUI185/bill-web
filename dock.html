@@ -47,6 +47,8 @@
   .docks { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(230px, 15vw, 380px), 1fr)); gap: clamp(10px, 1vw, 20px); }
   .dock { background: #111c2e; border: 1px solid #1e293b; border-radius: clamp(10px, .8vw, 18px); padding: clamp(12px, 1.1vw, 24px); min-height: clamp(110px, 13vh, 220px); }
   .dock.busy { border-color: #f97316; background: #1f1307; }
+  .dock.busy.late { border-color: #ef4444; background: #1f0b0b; }
+  .late-text { color: #f87171; font-weight: bold; }
   .dock .name { font-size: clamp(19px, 1.35vw, 32px); font-weight: bold; color: #f97316; margin-bottom: clamp(6px, .6vw, 12px); }
   .dock .code { font-size: clamp(26px, 1.9vw, 46px); font-weight: bold; color: #fbbf24; letter-spacing: .05em; }
   .dock .meta { font-size: clamp(14px, 1vw, 23px); color: #cbd5e1; margin-top: clamp(4px, .5vw, 10px); line-height: 1.6; }
@@ -236,17 +238,25 @@
     });
 
     const dockNames = Array.from(byDock.keys()).sort((a, b) => a.localeCompare(b, 'zh-CN'));
-    document.getElementById('docks').innerHTML = dockNames.map(d => `
-      <div class="dock busy">
+    document.getElementById('docks').innerHTML = dockNames.map(d => {
+      const rowsD = byDock.get(d);
+      const anyLate = rowsD.some(r => r.call_time && (Date.now() - new Date(r.call_time).getTime()) >= 10 * 60000);
+      return `
+      <div class="dock busy ${anyLate ? 'late' : ''}">
         <div class="name">${esc(d)}</div>
-        ${byDock.get(d).map(r => `
+        ${rowsD.map(r => {
+          const mins = r.call_time ? Math.max(0, Math.floor((Date.now() - new Date(r.call_time).getTime()) / 60000)) : 0;
+          const late = mins >= 10;
+          return `
           <div class="code">${esc(r.appointment_code || '-')}</div>
           <div class="meta">
             <span>厂商：</span>${esc(r.vendor_name || '-')}<br>
             <span>货量：</span>${Number(r.boxes || 0)} 箱<br>
-            <span>叫车：</span>${r.call_time ? minutesSince(r.call_time) + '前' : '刚刚'}
-          </div>`).join('')}
-      </div>`).join('') || '<div class="empty" style="grid-column:1/-1;">暂无卸货车辆</div>';
+            <span>叫车：</span><b class="${late ? 'late-text' : ''}">${r.call_time ? mins + ' 分钟' + (late ? '（超时）' : '') : '刚刚'}</b>
+          </div>`;
+        }).join('')}
+      </div>`;
+    }).join('') || '<div class="empty" style="grid-column:1/-1;">暂无卸货车辆</div>';
 
     document.getElementById('waiting-body').innerHTML = waiting.map((r, i) => `
       <tr>
