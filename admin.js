@@ -649,7 +649,8 @@ async function renderBills(v) {
       
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, '出库明细')
-      XLSX.writeFile(wb, `出库明细_${warehouse_code}_${start_date}_至_${end_date}_${Date.now()}.xlsx`)
+      const whLabel = (whs || []).find(w => w.warehouse_code === warehouse_code)?.warehouse_name || warehouse_code
+      XLSX.writeFile(wb, `出库明细_${whLabel}_${start_date}_至_${end_date}_${Date.now()}.xlsx`)
 
       msgEl.innerHTML = ctx.msg(`导出成功！共 ${allBills.length} 条记录。`, true)
     } catch (err) {
@@ -928,6 +929,9 @@ async function renderBillingAdmin(v) {
     taxes: { transport: 0.09, storage: 0.06, unloading: 0.06 }
   }
   if (cfg?.config_value) { try { currentCfg = JSON.parse(cfg.config_value) } catch(e) {} }
+
+  const { data: whRows } = await ctx.supabase.from('warehouse').select('warehouse_code, warehouse_name')
+  const whName = new Map((whRows || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
 
   v.innerHTML = `
     <div class="card" style="box-shadow:none; padding:16px; margin-bottom:16px;">
@@ -1289,7 +1293,7 @@ async function renderBillingAdmin(v) {
     const pageData = filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
 
     document.getElementById('billing-list-body').innerHTML = pageData.map(r => `<tr>
-      <td>${r.vendor_code}</td><td>${r.vendor_name || ''}</td><td>${r.warehouse_code}</td>
+      <td>${r.vendor_code}</td><td>${r.vendor_name || ''}</td><td>${whName.get(r.warehouse_code) || r.warehouse_code}</td>
       <td style="text-align:right; color:#d46b08;">¥ ${Number(r.total_amount_untax || 0).toFixed(2)}</td>
       <td style="text-align:right; color:#cf1322; font-weight:bold;">¥ ${Number(r.total_amount_tax || 0).toFixed(2)}</td>
       <td>${r.status === 'confirmed' ? '<span style="color:#389e0d;">✅ 已确认</span>' : '<span style="color:#d46b08;">⏳ 待确认</span>'}</td>
@@ -1327,7 +1331,7 @@ async function renderBillingAdmin(v) {
       <h2 style="margin-bottom:20px;">账单预览 - ${bill.vendor_name} (${bill.vendor_code})</h2>
       <div style="display:flex; gap:16px; margin-bottom:20px;">
         <div style="flex:1; background:#f8f9fa; padding:16px; border-radius:8px;"><div style="font-size:13px;color:#666;">月份</div><div style="font-size:16px;font-weight:bold;">${bill.bill_month}</div></div>
-        <div style="flex:1; background:#f8f9fa; padding:16px; border-radius:8px;"><div style="font-size:13px;color:#666;">仓库</div><div style="font-size:16px;font-weight:bold;">${bill.warehouse_code}</div></div>
+        <div style="flex:1; background:#f8f9fa; padding:16px; border-radius:8px;"><div style="font-size:13px;color:#666;">仓库</div><div style="font-size:16px;font-weight:bold;">${whName.get(bill.warehouse_code) || bill.warehouse_code}</div></div>
         <div style="flex:1; background:#f8f9fa; padding:16px; border-radius:8px;"><div style="font-size:13px;color:#666;">未税总额</div><div style="font-size:20px;color:#d46b08;font-weight:bold;">¥ ${Number(bill.total_amount_untax||0).toFixed(2)}</div></div>
         <div style="flex:1; background:#f8f9fa; padding:16px; border-radius:8px;"><div style="font-size:13px;color:#666;">含税总额</div><div style="font-size:20px;color:#cf1322;font-weight:bold;">¥ ${Number(bill.total_amount_tax||0).toFixed(2)}</div></div>
       </div>
@@ -1396,7 +1400,7 @@ async function renderBillingAdmin(v) {
     const totalTaxed = totalUntaxed + totalTax
 
     const aoa = [
-      ['厂编/厂名', bill.vendor_code, bill.vendor_name, '', '', '', `应收账款确认单 (${bill.warehouse_code})`, '', ''],
+      ['厂编/厂名', bill.vendor_code, bill.vendor_name, '', '', '', `应收账款确认单 (${whName.get(bill.warehouse_code) || bill.warehouse_code})`, '', ''],
       ['大润发开户行：', '', '', '', '', '大润发账号：', '', '', ''],
       ['结算日期：', `${bill.bill_month}`, '', '', '', '制表人：', '', '', ''],
       [], 
@@ -2016,7 +2020,7 @@ async function renderVendors(v) {
             return `<div style="border:1px solid #eee;border-radius:8px;padding:10px;margin-bottom:8px;">
               <label style="display:flex;align-items:center;gap:6px;font-weight:600;">
                 <input type="checkbox" class="gv-wh" value="${w.warehouse_code}" ${checked ? 'checked' : ''} />
-                ${w.warehouse_code} ${w.warehouse_name || ''}
+                ${w.warehouse_name || w.warehouse_code}
               </label>
               <div class="gv-feats" data-wh="${w.warehouse_code}" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;padding-left:22px;${checked ? '' : 'opacity:.4;pointer-events:none;'}">
                 ${FEATURES.map(([k, label]) => `<label style="font-size:13px;color:#555;display:flex;align-items:center;gap:4px;">
@@ -2280,7 +2284,7 @@ async function renderVendors(v) {
           return
         }
 
-        if (!confirm(`确定导入 ${list.length} 个厂商？\n\n统一密码：888888\n授权仓库：${warehouseCodes.join('、')}\n功能：${featureCodes.map(k => featureLabels[k] || k).join('、')}`)) return
+        if (!confirm(`确定导入 ${list.length} 个厂商？\n\n统一密码：888888\n授权仓库：${warehouseCodes.map(c => (whs || []).find(w => w.warehouse_code === c)?.warehouse_name || c).join('、')}\n功能：${featureCodes.map(k => featureLabels[k] || k).join('、')}`)) return
 
         msgEl.innerHTML = ctx.msg(`导入中（0 / ${list.length}）...`, true)
         previewEl.innerHTML = ''
@@ -3032,7 +3036,7 @@ async function renderDockMaster(v) {
       <table>
         <tr><th>仓库</th><th>码头名称</th><th>温层</th><th>排序</th><th>状态</th><th>操作</th></tr>
         <tbody>${(docks || []).map(d => `<tr>
-          <td>${d.warehouse_code}</td><td><b>${d.dock_name}</b></td><td>${d.temp_layer || '-'}</td>
+          <td>${whName.get(d.warehouse_code) || d.warehouse_code}</td><td><b>${d.dock_name}</b></td><td>${d.temp_layer || '-'}</td>
           <td>${d.sort_order || 0}</td><td>${d.status === 1 ? '启用' : '停用'}</td>
           <td><button class="small danger" data-del="${d.id}">删除</button></td>
         </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#999;">暂无码头</td></tr>'}</tbody>
@@ -3158,7 +3162,7 @@ async function renderWh(v) {
         <div class="row" style="align-items:center;margin-bottom:8px;">
           <span style="font-size:13px;color:#666;white-space:nowrap;">当前操作仓库</span>
           <select id="w-pick" style="flex:0 0 300px;margin:0;">
-            ${list.map(w => `<option value="${w.warehouse_code}" ${w.warehouse_code === selectedCode ? 'selected' : ''}>${w.warehouse_code} ${w.warehouse_name || ''}</option>`).join('')}
+            ${list.map(w => `<option value="${w.warehouse_code}" ${w.warehouse_code === selectedCode ? 'selected' : ''}>${w.warehouse_name || w.warehouse_code}</option>`).join('')}
           </select>
           <span style="font-size:12px;color:#999;">切换后下方地址、仓位、映射一起切换</span>
         </div>
@@ -3181,7 +3185,7 @@ async function renderWh(v) {
         </table>
       </div>
       <div class="card" style="box-shadow:none;padding:0 0 16px;">
-        <h2>仓库地址与签到范围${sel ? ' · ' + sel.warehouse_code + ' ' + (sel.warehouse_name || '') : ''}</h2>
+        <h2>仓库地址与签到范围${sel ? ' · ' + (sel.warehouse_name || sel.warehouse_code) : ''}</h2>
         <p style="font-size:12px;color:#888;margin-top:-8px;line-height:1.6;">
           司机自助签到时校验手机定位是否在该坐标半径内；未填经纬度的仓库暂不校验。默认半径 500 米。
         </p>
@@ -3198,7 +3202,7 @@ async function renderWh(v) {
         <div id="w-geo-msg"></div>
       </div>
       <div class="card" style="box-shadow:none;padding:0 0 16px;">
-        <h2>当前仓库：${sel ? sel.warehouse_code + ' ' + sel.warehouse_name : '未选择'}</h2>
+        <h2>当前仓库：${sel ? (sel.warehouse_name || sel.warehouse_code) : '未选择'}</h2>
         <div class="row">
           <input id="l-code" placeholder="仓位代码 *" />
           <input id="l-name" placeholder="仓位名称" />
@@ -3498,6 +3502,7 @@ async function renderStore(v) {
 async function renderProduct(v) {
   const { data: whsRaw } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
   const whs = accessibleWhs(whsRaw)
+  const whName = new Map((whsRaw || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
 
   v.innerHTML = `
     <div class="card" style="box-shadow:none;padding:0 0 16px;">
@@ -3595,7 +3600,7 @@ async function renderProduct(v) {
       const invalid = !(isSpecValid && isSizeValid && isNameValid)
 
       return `<tr style="${invalid ? 'background:#fff1f0;' : ''}">
-        <td>${r.warehouse_code||''}</td>
+        <td>${whName.get(r.warehouse_code) || r.warehouse_code || ''}</td>
         <td>${r.product_code}</td>
         <td>${r.product_name||'<span style="color:#cf1322;">缺失</span>'}</td>
         <td>${r.spec||'<span style="color:#cf1322;">缺失</span>'}</td>
@@ -3827,6 +3832,8 @@ async function renderProduct(v) {
 // ===== 6.4 提报时间段 =====
 async function renderDeadline(v) {
   const { data } = await ctx.supabase.from('deadline_config').select('*').order('id')
+  const { data: whRows } = await ctx.supabase.from('warehouse').select('warehouse_code, warehouse_name')
+  const whName = new Map((whRows || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
   v.innerHTML = `
     <div class="row">
       <input id="d-vendor" placeholder="厂编（空=全部）" />
@@ -3838,7 +3845,7 @@ async function renderDeadline(v) {
     <div id="d-msg"></div>
     <table><tr><th>厂编</th><th>仓库</th><th>日类型</th><th>时间段</th><th>操作</th></tr>
       <tbody>${(data||[]).map(r=>`<tr>
-        <td>${r.vendor_code||'（全部）'}</td><td>${r.warehouse_code||'（全部）'}</td>
+        <td>${r.vendor_code||'（全部）'}</td><td>${r.warehouse_code ? (whName.get(r.warehouse_code) || r.warehouse_code) : '（全部）'}</td>
         <td>${r.day_type === 'weekday' ? '工作日' : r.day_type === 'weekend' ? '周末' : '全部'}</td><td>${r.config_value}</td>
         <td>${isSuper() ? `<button class="small danger" data-del="${r.id}" data-value="${r.config_value}">删除</button>` : ''}</td>
       </tr>`).join('')}</tbody></table>`
@@ -3915,6 +3922,8 @@ async function renderHoliday(v) {
 // ===== 6.6 强制放行 =====
 async function renderBypass(v) {
   const { data } = await ctx.supabase.from('bypass_list').select('*').order('bypass_date', { ascending: false })
+  const { data: whRows } = await ctx.supabase.from('warehouse').select('warehouse_code, warehouse_name')
+  const whName = new Map((whRows || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
   v.innerHTML = `
     <div class="row">
       <input id="b-vendor" placeholder="厂编 *" />
@@ -3926,7 +3935,7 @@ async function renderBypass(v) {
     <div id="b-msg"></div>
     <table><tr><th>厂编</th><th>仓库</th><th>日期</th><th>原因</th><th>操作</th></tr>
       <tbody>${(data||[]).map(r=>`<tr>
-        <td>${r.vendor_code}</td><td>${r.warehouse_code||'（全部）'}</td>
+        <td>${r.vendor_code}</td><td>${r.warehouse_code ? (whName.get(r.warehouse_code) || r.warehouse_code) : '（全部）'}</td>
         <td>${r.bypass_date}</td><td>${r.reason||''}</td>
         <td>${isSuper() ? `<button class="small danger" data-del="${r.id}" data-vendor="${r.vendor_code}" data-date="${r.bypass_date}">删除</button>` : ''}</td>
       </tr>`).join('')}</tbody></table>`
@@ -4144,7 +4153,7 @@ async function renderLogs(v) {
       }
 
       tbody.innerHTML = (data||[]).map(r=>`<tr>
-        <td>${r.batch_no}</td><td>${r.warehouse_code||''}</td>
+        <td>${r.batch_no}</td><td>${whName.get(r.warehouse_code) || r.warehouse_code || ''}</td>
         <td>${r.start_date||''}</td><td>${r.end_date||''}</td>
         <td>${r.bill_type||''}</td>
         <td>${r.bill_count_snapshot ?? r.count ?? 0}（实际 ${r.actual_count||0}）</td>
@@ -4317,7 +4326,7 @@ async function renderLogs(v) {
           <td>${g.driver || '-'}<br><span style="font-size:12px;color:#999;">${g.phone || ''}</span></td>
           <td>${codes[0] || '-'}${codes.length > 1 ? `<br><span style="font-size:12px;color:#1677ff;">同车 ${codes.length} 个码</span>` : ''}</td>
           <td>第 ${g.truckSeq} 车</td>
-          <td>${g.warehouse || '-'}</td>
+          <td>${whName.get(g.warehouse) || g.warehouse || '-'}</td>
           <td>${g.date || '-'}</td>
           <td>${slotText}</td>
           <td>${fmtTime(g.checkIn)}</td>
@@ -4417,7 +4426,7 @@ async function renderLogs(v) {
           '名称': g.driver + ' ' + g.phone,
           '预约码': codes.join('、'),
           '车次': '第 ' + g.truckSeq + ' 车',
-          '仓库': g.warehouse,
+          '仓库': whName.get(g.warehouse) || g.warehouse,
           '到仓日': g.date,
           '预约时间': Array.from(g.slots).join('、'),
           '签到时间': fmtTime(g.checkIn),
@@ -4945,6 +4954,7 @@ async function renderDockCapacity(v) {
   const { data: whsRaw } = await ctx.supabase.from('warehouse').select('*').eq('status', 1)
   const whs = accessibleWhs(whsRaw)
   const { data: list } = await ctx.supabase.from('dock_capacity').select('*').order('warehouse_code').order('start_time')
+  const whName = new Map((whsRaw || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
 
   const hhmm = (t) => {
     const m = String(t || '').match(/^(\d{1,2}):(\d{2})/)
@@ -4980,7 +4990,7 @@ async function renderDockCapacity(v) {
           <tr><th>仓库</th><th>日期类型</th><th>时间段</th><th>最大接收量(箱)</th><th>操作</th></tr>
           <tbody>
             ${(list||[]).map(r => `<tr>
-              <td>${r.warehouse_code}</td>
+              <td>${whName.get(r.warehouse_code) || r.warehouse_code}</td>
               <td>${r.day_type === 'all' ? '全部' : r.day_type === 'weekday' ? '工作日' : '周末'}</td>
               <td>${hhmm(r.start_time)} - ${hhmm(r.end_time)}</td>
               <td style="font-weight:bold; color:#1677ff;">${r.max_boxes}</td>
@@ -5089,6 +5099,7 @@ async function openDockManager() {
   const { data: whsRaw } = await ctx.supabase.from('warehouse')
     .select('warehouse_code, warehouse_name').order('warehouse_code')
   const whs = accessibleWhs(whsRaw)
+  const whName = new Map((whsRaw || []).map(w => [w.warehouse_code, w.warehouse_name || w.warehouse_code]))
   const { data: docks } = await ctx.supabase.from('dock')
     .select('*').order('warehouse_code').order('sort_order')
 
@@ -5116,7 +5127,7 @@ async function openDockManager() {
         <table>
           <tr><th>仓库</th><th>码头</th><th>温层</th><th>排序</th><th>状态</th><th>操作</th></tr>
           <tbody>${(docks || []).map(d => `<tr>
-            <td>${d.warehouse_code}</td><td><b>${d.dock_name}</b></td><td>${d.temp_layer || '-'}</td>
+            <td>${whName.get(d.warehouse_code) || d.warehouse_code}</td><td><b>${d.dock_name}</b></td><td>${d.temp_layer || '-'}</td>
             <td>${d.sort_order || 0}</td><td>${d.status === 1 ? '启用' : '停用'}</td>
             <td><button class="small danger" data-dm-del="${d.id}">删除</button></td>
           </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#999;">暂无码头</td></tr>'}</tbody>
