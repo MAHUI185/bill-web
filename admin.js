@@ -3927,7 +3927,10 @@ async function renderBypass(v) {
   v.innerHTML = `
     <div class="row">
       <input id="b-vendor" placeholder="厂编 *" />
-      <input id="b-wh" placeholder="仓库（空=全部）" />
+      <select id="b-wh">
+        <option value="">全部仓库</option>
+        ${(whRows || []).map(w => `<option value="${w.warehouse_code}">${w.warehouse_name || w.warehouse_code}</option>`).join('')}
+      </select>
       <input id="b-date" type="date" />
       <input id="b-reason" placeholder="原因" />
       <button id="btn-b-add">新增</button>
@@ -3946,7 +3949,7 @@ async function renderBypass(v) {
     if (!vendor || !date) return
     const { error } = await ctx.supabase.from('bypass_list').insert({
       vendor_code: vendor,
-      warehouse_code: document.getElementById('b-wh').value.trim() || null,
+      warehouse_code: document.getElementById('b-wh').value || null,
       bypass_date: date,
       reason: document.getElementById('b-reason').value.trim() || null,
       created_by: ctx.operatorName
