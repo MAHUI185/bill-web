@@ -3932,6 +3932,7 @@ async function renderBypass(v) {
       <input id="b-reason" placeholder="原因" />
       <button id="btn-b-add">新增</button>
     </div>
+    <p style="font-size:12px;color:#888;margin:4px 0 12px;">强制放行从所选日期起生效，删除前一直有效。</p>
     <div id="b-msg"></div>
     <table><tr><th>厂编</th><th>仓库</th><th>日期</th><th>原因</th><th>操作</th></tr>
       <tbody>${(data||[]).map(r=>`<tr>

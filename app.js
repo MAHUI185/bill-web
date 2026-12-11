@@ -562,7 +562,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261211b')
+      const mod = await import('./admin.js?v=20261211c')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -645,6 +645,16 @@ async function loadDeadlineRange(vendorCode, warehouseCode) {
   const dow = nowBj.getDay()
   const dayType = (dow === 0 || dow === 6) ? 'weekend' : 'weekday'
 
+  if (vendorCode) {
+    try {
+      const { data } = await supabase.rpc('vendor_is_bypassed', {
+        p_vendor_code: vendorCode,
+        p_warehouse: warehouseCode || null
+      })
+      if (data === true) return { range: '07:00-15:00', dayType, bypassed: true }
+    } catch (e) { /* 放行查询失败时按正常时间段 */ }
+  }
+
   const tries = [
     { vendor: vendorCode, wh: warehouseCode, day: dayType },
     { vendor: vendorCode, wh: null, day: dayType },
@@ -691,14 +701,18 @@ async function startMainCountdown(vendorCode, warehouseCode) {
   const wrap = document.getElementById('main-countdown')
   if (!wrap) return
   let range = '07:00-15:00'
+  let bypassed = false
   try {
     const r = await loadDeadlineRange(vendorCode, warehouseCode)
     if (r?.range) range = r.range
+    bypassed = !!r?.bypassed
   } catch (e) { /* 使用默认时间段 */ }
   wrap.style.display = 'block'
 
   function tick() {
-    const c = calcCountdown(range)
+    const c = bypassed
+      ? { text: '今日已放行', bg: 'linear-gradient(135deg,#f6ffed 0%,#e6f4ff 100%)', border: '#b7eb8f', color: '#389e0d' }
+      : calcCountdown(range)
     const inner = document.getElementById('main-countdown-inner')
     const textEl = document.getElementById('main-countdown-text')
     if (inner) { inner.style.background = c.bg; inner.style.borderColor = c.border; inner.style.color = c.color }
@@ -1056,7 +1070,7 @@ async function renderFill(view) {
     defaultStoreCode = whInfo?.default_store_code || ''
   }
 
-  const { range } = await loadDeadlineRange(myVendorCode, myWhs[0] || null)
+  const { range, bypassed } = await loadDeadlineRange(myVendorCode, myWhs[0] || null)
 
   let locs = []
   const { data: locData } = await supabase.from('location_config')
@@ -1119,7 +1133,9 @@ async function renderFill(view) {
     wrap.style.display = 'block'
 
     function tick() {
-      const c = calcCountdown(range)
+      const c = bypassed
+        ? { text: '今日已放行', bg: 'linear-gradient(135deg,#f6ffed 0%,#e6f4ff 100%)', border: '#b7eb8f', color: '#389e0d' }
+        : calcCountdown(range)
       const inner = document.getElementById('main-countdown-inner')
       const textEl = document.getElementById('main-countdown-text')
       if (inner) { inner.style.background = c.bg; inner.style.borderColor = c.border; inner.style.color = c.color }
@@ -3015,7 +3031,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261211b')
+        const mod = await import('./admin.js?v=20261211c')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
