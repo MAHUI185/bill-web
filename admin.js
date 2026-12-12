@@ -1568,12 +1568,14 @@ async function renderQCAdmin(v) {
   let currentPage = 0
   const pageSize = 20
   let keyword = ''
+  let dateFilter = ''
 
   v.innerHTML = `
     <div class="card" style="box-shadow:none; padding:16px; margin:0;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
         <h2 style="margin:0; font-size:16px;">质检报告列表</h2>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input id="qc-date" type="date" title="按上传日期查询" style="width:150px; margin:0;" value="${dateFilter}" />
           <input id="qc-search" placeholder="搜索厂编/厂商名/文件名" style="width:240px; margin:0;" value="${keyword}" />
           <button class="secondary" id="btn-qc-search">查询</button>
           <button class="secondary" id="btn-qc-export" style="background:#f6ffed; border-color:#b7eb8f; color:#389e0d;">导出 Excel</button>
@@ -1616,6 +1618,11 @@ async function renderQCAdmin(v) {
       } else {
         q = q.ilike('report_name', `%${keyword}%`)
       }
+    }
+
+    if (dateFilter) {
+      q = q.gte('created_at', dateFilter + 'T00:00:00+08:00')
+           .lte('created_at', dateFilter + 'T23:59:59.999+08:00')
     }
 
     const from = currentPage * pageSize
@@ -1715,6 +1722,12 @@ async function renderQCAdmin(v) {
 
   document.getElementById('btn-qc-search').onclick = () => {
     keyword = document.getElementById('qc-search').value.trim()
+    dateFilter = document.getElementById('qc-date').value || ''
+    loadData(0)
+  }
+  document.getElementById('qc-date').onchange = () => {
+    keyword = document.getElementById('qc-search').value.trim()
+    dateFilter = document.getElementById('qc-date').value || ''
     loadData(0)
   }
   document.getElementById('qc-search').onkeydown = (e) => {
@@ -1746,6 +1759,11 @@ async function renderQCAdmin(v) {
           } else {
             q = q.ilike('report_name', `%${keyword}%`)
           }
+        }
+
+        if (dateFilter) {
+          q = q.gte('created_at', dateFilter + 'T00:00:00+08:00')
+               .lte('created_at', dateFilter + 'T23:59:59.999+08:00')
         }
 
         const { data, error } = await q
