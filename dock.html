@@ -240,19 +240,23 @@
     const dockNames = Array.from(byDock.keys()).sort((a, b) => a.localeCompare(b, 'zh-CN'));
     document.getElementById('docks').innerHTML = dockNames.map(d => {
       const rowsD = byDock.get(d);
-      const anyLate = rowsD.some(r => r.call_time && (Date.now() - new Date(r.call_time).getTime()) >= 10 * 60000);
+      const anyLate = rowsD.some(r => !r.driver_ack_time && r.call_time && (Date.now() - new Date(r.call_time).getTime()) >= 10 * 60000);
       return `
       <div class="dock busy ${anyLate ? 'late' : ''}">
         <div class="name">${esc(d)}</div>
         ${rowsD.map(r => {
           const mins = r.call_time ? Math.max(0, Math.floor((Date.now() - new Date(r.call_time).getTime()) / 60000)) : 0;
-          const late = mins >= 10;
+          const acked = !!r.driver_ack_time;
+          const ackTime = r.driver_ack_time ? new Date(r.driver_ack_time).toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' }) : '';
+          const late = !acked && mins >= 10;
           return `
           <div class="code">${esc(r.appointment_code || '-')}</div>
           <div class="meta">
             <span>厂商：</span>${esc(r.vendor_name || '-')}<br>
             <span>货量：</span>${Number(r.boxes || 0)} 箱<br>
-            <span>叫车：</span><b class="${late ? 'late-text' : ''}">${r.call_time ? mins + ' 分钟' + (late ? '（超时）' : '') : '刚刚'}</b>
+            <span>叫车：</span>${acked
+              ? `<b style="color:#4ade80;">司机已确认${ackTime ? ' ' + ackTime : ''}</b>`
+              : `<b class="${late ? 'late-text' : ''}">${r.call_time ? mins + ' 分钟' + (late ? '（超时）' : '') : '刚刚'}</b>`}
           </div>`;
         }).join('')}
       </div>`;
