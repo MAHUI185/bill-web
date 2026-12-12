@@ -420,7 +420,7 @@ async function renderMain() {
   app.innerHTML = `
     <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
       <div style="display:flex; align-items:center; gap:12px;">
-        <img src="./logo.png?v=20261212b" style="height:45px;width:auto;object-fit:contain;" onerror="this.style.display='none'" />
+        <img src="./logo.png?v=20261212d" style="height:45px;width:auto;object-fit:contain;" onerror="this.style.display='none'" />
         <div>
           <h1 style="margin-bottom:4px;">厂商留库预约系统</h1>
           <p style="margin:0;">当前用户：${currentProfile?.vendor_name || currentUser.email} ${roleTag}</p>
@@ -562,7 +562,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261212b')
+      const mod = await import('./admin.js?v=20261212d')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -3031,7 +3031,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261212b')
+        const mod = await import('./admin.js?v=20261212d')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
