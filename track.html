@@ -56,10 +56,12 @@
 
 <!-- 全屏叫车弹窗 -->
 <div class="calling-mode" id="calling-screen" style="display: none;">
-  <div style="font-size: 60px; margin-bottom: 20px;">📢</div>
+  <div id="disp-call-wh" style="font-size:22px; color:#fde047; font-weight:bold; margin-bottom:8px;">--</div>
+  <div style="font-size: 60px; margin-bottom: 10px;">📢</div>
   <div class="calling-text">请前往</div>
   <div class="calling-text" id="disp-dock" style="color: #fde047; font-size: 56px; margin: 20px 0;">--</div>
   <div class="calling-text" style="font-size: 32px;">卸货！</div>
+  <div style="font-size: 18px; color:#fff; margin-top: 10px;">预约码 <b id="disp-call-code">--</b></div>
   <div id="ack-note" style="font-size: 16px; color: #4ade80; margin-top: 14px; display: none;">已确认收到，请前往码头</div>
   <button id="btn-ack" style="margin-top: 28px; padding: 16px 30px; border: none; border-radius: 12px; background: #fff; color: #b91c1c; font-size: 20px; font-weight: bold;">✅ 已收到，前往码头</button>
 </div>
@@ -72,6 +74,7 @@
       <a href="javascript:void(0)" id="drv-exit" style="color:#fca5a5;font-size:15px;text-decoration:none;">退出</a>
     </div>
     <h1 style="font-size: 26px; margin-bottom: 20px;">🚚 我的排队</h1>
+    <button class="btn-active" id="drv-voice" style="margin-top:0;margin-bottom:14px;">🔊 开启叫车语音提醒</button>
     <div id="drv-list"></div>
     <div class="footer" style="position:static;margin-top:16px;">
       <span id="drv-updated">--</span>
@@ -142,6 +145,30 @@
   let isDone = false;
   let acked = false;
   let timer = null;
+  let callRepeatTimer = null;
+  let isPhoneCalling = false;
+  let phoneCallCode = '';
+
+  function vibrateCall() {
+    try { if (navigator.vibrate) navigator.vibrate([1200, 600, 1200, 600, 1200]); } catch (e) {}
+  }
+
+  async function keepAwake() {
+    try {
+      if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) keepAwake();
+  });
+
+  function startCallRepeat(fn) {
+    stopCallRepeat();
+    callRepeatTimer = setInterval(fn, 25000);
+  }
+  function stopCallRepeat() {
+    if (callRepeatTimer) { clearInterval(callRepeatTimer); callRepeatTimer = null; }
+  }
 
   if (!code) {
     document.getElementById('main-content').style.display = 'none';
@@ -163,6 +190,7 @@
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {})
     }
+    keepAwake();
     speak('语音已激活，正在为您排队');
   };
   document.getElementById('main-content').appendChild(btn);
@@ -178,6 +206,12 @@
     u.lang = 'zh-CN';
     u.rate = 0.9;
     window.speechSynthesis.speak(u);
+  }
+
+  function speakCall(info) {
+    const wh = info.warehouse_name || '';
+    const dock = info.assigned_dock || '';
+    speak(`您已被${wh}叫到${dock}，预约码${code}，请尽快到仓。`);
   }
 
   function notify(title, body) {
@@ -249,7 +283,49 @@
       document.getElementById('drv-who').innerText = name + ' · ' + phone;
       load();
       stopTimer();
-      refreshTimer = setInterval(load, 10000);
+      refreshTimer = setInterval(load, 5000);
+    }
+
+    function speakPhone(row) {
+      if (!('speechSynthesis' in window) || !isVoiceEnabled) return;
+      const u = new SpeechSynthesisUtterance(`您已被${row.warehouse_name || row.warehouse_code || ''}叫到${row.assigned_dock || ''}，预约码${row.appointment_code}，请尽快到仓。`);
+      u.lang = 'zh-CN';
+      u.rate = 0.9;
+      window.speechSynthesis.speak(u);
+    }
+
+    function showPhoneCall(row) {
+      phoneCallCode = row.appointment_code;
+      isPhoneCalling = true;
+      document.getElementById('disp-call-wh').innerText = row.warehouse_name || row.warehouse_code || '';
+      document.getElementById('disp-dock').innerText = row.assigned_dock || '--';
+      document.getElementById('disp-call-code').innerText = row.appointment_code || '';
+      document.getElementById('phone-view').style.display = 'none';
+      document.getElementById('calling-screen').style.display = 'flex';
+      document.getElementById('ack-note').style.display = 'none';
+      const ackBtn = document.getElementById('btn-ack');
+      if (ackBtn) {
+        ackBtn.style.display = '';
+        ackBtn.disabled = false;
+        ackBtn.innerText = '✅ 已收到，前往码头';
+      }
+      document.title = '📢 请前往 ' + (row.assigned_dock || '') + ' 卸货';
+      vibrateCall();
+      speakPhone(row);
+      if (document.hidden) notify('仓库叫车', (row.warehouse_name || '') + ' ' + (row.assigned_dock || '') + '，预约码 ' + row.appointment_code);
+      startCallRepeat(() => {
+        if (!isPhoneCalling) return;
+        vibrateCall();
+        speakPhone(row);
+      });
+    }
+
+    function hidePhoneCall() {
+      isPhoneCalling = false;
+      stopCallRepeat();
+      document.getElementById('calling-screen').style.display = 'none';
+      document.getElementById('phone-view').style.display = 'block';
+      document.title = '排队进度';
     }
 
     async function load() {
@@ -275,9 +351,16 @@
           </div>
           <div style="font-size:13px;color:#94a3b8;margin-top:8px;line-height:1.7;">
             ${r.arrival_date || ''} ${r.slot || ''} · ${r.boxes || 0} 箱<br>
-            ${r.vendor_names || ''}${r.assigned_dock ? ' · ' + r.assigned_dock : ''}
+            ${r.warehouse_name || r.warehouse_code || ''} · ${r.vendor_names || ''}${r.assigned_dock ? ' · ' + r.assigned_dock : ''}
           </div>
         </a>`).join('');
+
+      const callRow = rows.find(r => r.status === 'calling');
+      if (callRow) {
+        if (!isPhoneCalling) showPhoneCall(callRow);
+      } else if (isPhoneCalling) {
+        hidePhoneCall();
+      }
     }
 
     function bind() {
@@ -293,6 +376,39 @@
     }
 
     document.getElementById('drv-bind').onclick = bind;
+    const voiceBtn = document.getElementById('drv-voice');
+    if (voiceBtn) voiceBtn.onclick = () => {
+      isVoiceEnabled = true;
+      voiceBtn.remove();
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+      keepAwake();
+      speak('语音提醒已开启，叫车时会播报并震动');
+    };
+    document.getElementById('btn-ack').onclick = async () => {
+      if (!phoneCallCode) return;
+      const ackBtn = document.getElementById('btn-ack');
+      ackBtn.disabled = true;
+      ackBtn.innerText = '确认中...';
+      try {
+        const { data, error } = await supabase.rpc('driver_ack', { p_code: phoneCallCode });
+        if (error) throw error;
+        const r = Array.isArray(data) ? data[0] : data;
+        if (!r || !r.ok) {
+          alert((r && r.message) || '确认失败');
+          ackBtn.disabled = false;
+          ackBtn.innerText = '✅ 已收到，前往码头';
+          return;
+        }
+        stopCallRepeat();
+        applyAcked();
+      } catch (e) {
+        alert('确认失败：' + (e.message || e));
+        ackBtn.disabled = false;
+        ackBtn.innerText = '✅ 已收到，前往码头';
+      }
+    };
     document.getElementById('drv-back').onclick = () => showLogin();
     document.getElementById('drv-exit').onclick = () => {
       localStorage.removeItem(KEY_NAME);
@@ -397,6 +513,8 @@
     } else if (info.queue_status === 'calling') {
       removeCheckinButton();
       document.getElementById('disp-dock').innerText = info.assigned_dock || '--';
+      document.getElementById('disp-call-wh').innerText = info.warehouse_name || '';
+      document.getElementById('disp-call-code').innerText = code;
       if (!isCalling) {
         isCalling = true;
         document.getElementById('main-content').style.display = 'none';
@@ -405,14 +523,20 @@
         if (acked) {
           applyAcked();
         } else {
-          if (document.hidden) notify('仓库叫车', '请前往 ' + (info.assigned_dock || '') + ' 卸货');
-          if (navigator.vibrate) navigator.vibrate([1000, 500, 1000, 500, 1000]);
-          speak(`请前往${info.assigned_dock || ''}卸货`);
+          if (document.hidden) notify('仓库叫车', (info.warehouse_name || '') + ' ' + (info.assigned_dock || '') + '，预约码 ' + code);
+          vibrateCall();
+          speakCall(info);
+          startCallRepeat(() => {
+            if (acked) return;
+            vibrateCall();
+            speakCall(info);
+          });
         }
       }
     } else if (info.queue_status === 'rejected') {
       removeCheckinButton();
       isCalling = false;
+      stopCallRepeat();
       if (timer) clearInterval(timer);
       document.getElementById('calling-screen').style.display = 'none';
       document.getElementById('main-content').style.display = 'flex';
@@ -426,6 +550,7 @@
       document.title = '✅ 已完成';
       isDone = true;
       isCalling = false;
+      stopCallRepeat();
       if (timer) clearInterval(timer);
       document.getElementById('calling-screen').style.display = 'none';
       document.getElementById('main-content').style.display = 'flex';
@@ -452,6 +577,7 @@
         return
       }
       acked = true
+      stopCallRepeat()
       try { localStorage.setItem('dock_ack_' + code, '1') } catch (e) {}
       applyAcked()
     } catch (e) {
