@@ -32,14 +32,19 @@
   .stats { display: flex; align-items: baseline; flex-wrap: wrap; gap: clamp(8px, .7vw, 16px); font-size: clamp(14px, .95vw, 22px); color: #94a3b8; }
   .stats b { color: #fbbf24; font-size: clamp(20px, 1.35vw, 34px); margin: 0 4px; }
   .board-logo {
-    background: #fff;
-    border-radius: clamp(6px, .5vw, 12px);
-    padding: clamp(4px, .4vw, 8px) clamp(6px, .6vw, 12px);
     display: inline-flex;
     align-items: center;
     flex: 0 0 auto;
   }
   .board-logo img { height: clamp(26px, 2.8vw, 58px); width: auto; display: block; }
+  .dock-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: clamp(4px, .5vw, 10px); }
+  .dock-top .name { margin-bottom: 0; }
+  .dock-ack {
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+    background: rgba(74, 222, 128, .12); border: 1px solid rgba(74, 222, 128, .35);
+    color: #4ade80; font-size: clamp(11px, .7vw, 16px); font-weight: bold;
+    padding: clamp(2px, .25vw, 5px) clamp(6px, .5vw, 10px); border-radius: 999px;
+  }
   .fs-btn {
     background: #111c2e; color: #38bdf8; border: 1px solid #334155;
     border-radius: 10px; cursor: pointer; font-family: inherit; font-weight: 600; white-space: nowrap;
@@ -87,7 +92,7 @@
 <div id="board">
 <header>
   <div style="display:flex; align-items:center; gap:clamp(10px,1vw,20px); min-width:0;">
-    <span class="board-logo"><img src="./logo-rtmart.png?v=20261212b" alt="大润发"></span>
+    <span class="board-logo"><img src="./logo-rtmart.png?v=20261212c" alt="大润发"></span>
     <div style="min-width:0;">
       <h1 id="board-title">收货码头看板</h1>
       <div class="updated" id="updated"></div>
@@ -253,22 +258,26 @@
     document.getElementById('docks').innerHTML = dockNames.map(d => {
       const rowsD = byDock.get(d);
       const anyLate = rowsD.some(r => !r.driver_ack_time && r.call_time && (Date.now() - new Date(r.call_time).getTime()) >= 10 * 60000);
+      const ackedRow = rowsD.find(r => r.driver_ack_time);
+      const ackTime = ackedRow && ackedRow.driver_ack_time
+        ? new Date(ackedRow.driver_ack_time).toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
+        : '';
       return `
       <div class="dock busy ${anyLate ? 'late' : ''}">
-        <div class="name">${esc(d)}</div>
+        <div class="dock-top">
+          <div class="name">${esc(d)}</div>
+          ${ackedRow ? `<span class="dock-ack">✅ 司机已确认${ackTime ? ' ' + ackTime : ''}</span>` : ''}
+        </div>
         ${rowsD.map(r => {
           const mins = r.call_time ? Math.max(0, Math.floor((Date.now() - new Date(r.call_time).getTime()) / 60000)) : 0;
           const acked = !!r.driver_ack_time;
-          const ackTime = r.driver_ack_time ? new Date(r.driver_ack_time).toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' }) : '';
           const late = !acked && mins >= 10;
           return `
           <div class="code">${esc(r.appointment_code || '-')}</div>
           <div class="meta">
             <span>厂商：</span>${esc(r.vendor_name || '-')}<br>
             <span>货量：</span>${Number(r.boxes || 0)} 箱<br>
-            <span>叫车：</span>${acked
-              ? `<b style="color:#4ade80;">司机已确认${ackTime ? ' ' + ackTime : ''}</b>`
-              : `<b class="${late ? 'late-text' : ''}">${r.call_time ? mins + ' 分钟' + (late ? '（超时）' : '') : '刚刚'}</b>`}
+            <span>叫车：</span><b class="${late ? 'late-text' : ''}">${r.call_time ? mins + ' 分钟' + (late ? '（超时）' : '') : '刚刚'}</b>
           </div>`;
         }).join('')}
       </div>`;
