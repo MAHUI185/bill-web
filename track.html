@@ -20,8 +20,21 @@
 
   /* 叫车闪烁强提醒特效 */
   @keyframes flashBg { 0% { background: #dc2626; } 50% { background: #7f1d1d; } 100% { background: #dc2626; } }
-  .calling-mode { animation: flashBg 0.8s infinite; display: flex; flex-direction: column; justify-content: center; height: 100vh; padding: 20px; }
-  .calling-text { font-size: 40px; font-weight: bold; color: #fff; text-shadow: 0 4px 10px rgba(0,0,0,0.5); line-height: 1.5; }
+  .calling-mode { animation: flashBg 0.8s infinite; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; height: 100vh; padding: 20px; }
+  .calling-text { font-size: 40px; font-weight: bold; color: #fff; text-shadow: 0 4px 10px rgba(0,0,0,0.5); line-height: 1.5; white-space: nowrap; width: 100%; }
+  .calling-mode > div { max-width: 100%; }
+
+  /* 司机确认后的简洁确认页 */
+  .acked-mode { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; height: 100vh; padding: 24px; background: #0f172a; text-align: center; }
+  .acked-check { font-size: 64px; line-height: 1; margin-bottom: 10px; }
+  .acked-title { font-size: 22px; color: #4ade80; font-weight: bold; letter-spacing: 4px; margin-bottom: 30px; }
+  .acked-dock { font-size: 64px; font-weight: bold; color: #4ade80; line-height: 1; }
+  .acked-dock small { font-size: 22px; color: #86efac; font-weight: normal; margin-left: 6px; }
+  .acked-wh { font-size: 20px; color: #e2e8f0; margin-top: 14px; }
+  .acked-code { font-size: 16px; color: #94a3b8; margin-top: 18px; }
+  .acked-code b { color: #fff; font-size: 18px; }
+  .acked-time { font-size: 14px; color: #64748b; margin-top: 8px; }
+  .acked-back { margin-top: 32px; padding: 14px 28px; border: none; border-radius: 12px; background: #1677ff; color: #fff; font-size: 18px; width: 100%; max-width: 320px; }
 </style>
 <!-- 本地打包，避免手机网络加载 CDN 失败导致页面卡住 -->
 <script src="./supabase-js.js"></script>
@@ -58,14 +71,24 @@
 
 <!-- 全屏叫车弹窗 -->
 <div class="calling-mode" id="calling-screen" style="display: none;">
-  <div id="disp-call-wh" style="font-size:22px; color:#fde047; font-weight:bold; margin-bottom:8px;">--</div>
+  <div id="disp-call-wh" style="font-size:22px; color:#fde047; font-weight:bold; margin-bottom:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;">--</div>
   <div style="font-size: 60px; margin-bottom: 10px;">📢</div>
   <div class="calling-text">请前往</div>
   <div class="calling-text" id="disp-dock" style="color: #fde047; font-size: 56px; margin: 20px 0;">--</div>
   <div class="calling-text" style="font-size: 32px;">卸货！</div>
-  <div style="font-size: 18px; color:#fff; margin-top: 10px;">预约码 <b id="disp-call-code">--</b></div>
-  <div id="ack-note" style="font-size: 16px; color: #4ade80; margin-top: 14px; display: none;">已确认收到，请前往码头</div>
+  <div style="font-size: 18px; color:#fff; margin-top: 10px; white-space:nowrap;">预约码 <b id="disp-call-code">--</b></div>
   <button id="btn-ack" style="margin-top: 28px; padding: 16px 30px; border: none; border-radius: 12px; background: #fff; color: #b91c1c; font-size: 20px; font-weight: bold;">✅ 已收到，前往码头</button>
+</div>
+
+<!-- 司机确认后的简洁确认页 -->
+<div class="acked-mode" id="acked-screen" style="display:none;">
+  <div class="acked-check">✅</div>
+  <div class="acked-title">已确认</div>
+  <div class="acked-dock"><span id="acked-dock">--</span><small>号码头</small></div>
+  <div class="acked-wh" id="acked-wh">--</div>
+  <div class="acked-code">预约码 <b id="acked-code">--</b></div>
+  <div class="acked-time" id="acked-time"></div>
+  <button class="acked-back" id="acked-back">返回我的排队</button>
 </div>
 
 <!-- 司机免扫码：姓名 + 手机号查看名下预约 -->
@@ -146,6 +169,7 @@
   let isCalling = false;
   let isDone = false;
   let acked = false;
+  let ackedAt = '';
   let timer = null;
   let callRepeatTimer = null;
   let isPhoneCalling = false;
@@ -226,14 +250,31 @@
   }
 
   function applyAcked() {
+    acked = true
+    stopCallRepeat()
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel() } catch (e) {}
     const cs = document.getElementById('calling-screen')
-    cs.classList.remove('calling-mode')
-    cs.style.background = '#0f172a'
-    const ackBtn = document.getElementById('btn-ack')
-    if (ackBtn) ackBtn.style.display = 'none'
-    const note = document.getElementById('ack-note')
-    if (note) note.style.display = 'block'
-    document.title = '✅ 已确认，请前往码头'
+    if (cs) cs.style.display = 'none'
+
+    const dock = (document.getElementById('disp-dock').innerText || '--').trim()
+    const wh = (document.getElementById('disp-call-wh').innerText || '').trim()
+    const code = (document.getElementById('disp-call-code').innerText || '').trim()
+
+    const as = document.getElementById('acked-screen')
+    if (!as) return
+    document.getElementById('acked-dock').innerText = dock
+    document.getElementById('acked-wh').innerText = wh
+    document.getElementById('acked-code').innerText = code
+    if (!ackedAt) ackedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+    document.getElementById('acked-time').innerText = '确认时间 ' + ackedAt
+    as.style.display = 'flex'
+    document.title = '✅ 已确认 · ' + dock + ' 号码头'
+  }
+
+  function hideAcked() {
+    const as = document.getElementById('acked-screen')
+    if (as) as.style.display = 'none'
+    ackedAt = ''
   }
 
   function markUpdated() {
@@ -299,12 +340,14 @@
     function showPhoneCall(row) {
       phoneCallCode = row.appointment_code;
       isPhoneCalling = true;
+      acked = false;
+      ackedAt = '';
+      hideAcked();
       document.getElementById('disp-call-wh').innerText = row.warehouse_name || row.warehouse_code || '';
       document.getElementById('disp-dock').innerText = row.assigned_dock || '--';
       document.getElementById('disp-call-code').innerText = row.appointment_code || '';
       document.getElementById('phone-view').style.display = 'none';
       document.getElementById('calling-screen').style.display = 'flex';
-      document.getElementById('ack-note').style.display = 'none';
       const ackBtn = document.getElementById('btn-ack');
       if (ackBtn) {
         ackBtn.style.display = '';
@@ -325,6 +368,7 @@
     function hidePhoneCall() {
       isPhoneCalling = false;
       stopCallRepeat();
+      hideAcked();
       document.getElementById('calling-screen').style.display = 'none';
       document.getElementById('phone-view').style.display = 'block';
       document.title = '排队进度';
@@ -540,6 +584,7 @@
       isCalling = false;
       stopCallRepeat();
       if (timer) clearInterval(timer);
+      hideAcked();
       document.getElementById('calling-screen').style.display = 'none';
       document.getElementById('main-content').style.display = 'flex';
       statusEl().innerText = '❌ 货物已拒收，请联系厂商处理';
@@ -554,6 +599,7 @@
       isCalling = false;
       stopCallRepeat();
       if (timer) clearInterval(timer);
+      hideAcked();
       document.getElementById('calling-screen').style.display = 'none';
       document.getElementById('main-content').style.display = 'flex';
       statusEl().innerText = '✅ 已完成卸货，请离场';
@@ -587,6 +633,10 @@
       ackBtn.disabled = false
       ackBtn.innerText = '✅ 已收到，前往码头'
     }
+  }
+
+  document.getElementById('acked-back').onclick = () => {
+    location.href = './track.html'
   }
 
   checkStatus();
