@@ -59,7 +59,10 @@
   .board-main h2:first-child { margin-top: 0; }
 
   .docks { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(230px, 15vw, 380px), 1fr)); gap: clamp(10px, 1vw, 20px); }
-  .dock { background: #111c2e; border: 1px solid #1e293b; border-radius: clamp(10px, .8vw, 18px); padding: clamp(12px, 1.1vw, 24px); min-height: clamp(110px, 13vh, 220px); }
+  .dock { position: relative; background: #111c2e; border: 1px solid #1e293b; border-radius: clamp(10px, .8vw, 18px); padding: clamp(12px, 1.1vw, 24px); padding-bottom: clamp(30px, 2.6vh, 48px); min-height: clamp(110px, 13vh, 220px); }
+.dock-type { position: absolute; right: clamp(8px, .8vw, 16px); bottom: clamp(6px, .6vh, 12px); font-size: clamp(11px, .72vw, 17px); font-weight: bold; padding: clamp(2px, .2vw, 4px) clamp(8px, .6vw, 14px); border-radius: 999px; line-height: 1.4; }
+.dock-type.cross { background: rgba(245, 158, 11, .15); border: 1px solid rgba(245, 158, 11, .42); color: #fbbf24; }
+.dock-type.store { background: rgba(56, 189, 248, .12); border: 1px solid rgba(56, 189, 248, .35); color: #38bdf8; }
   .dock.busy { border-color: #f97316; background: #1f1307; }
   .dock.busy.late { border-color: #ef4444; background: #1f0b0b; }
   .late-text { color: #f87171; font-weight: bold; }
@@ -262,6 +265,8 @@
       const ackTime = ackedRow && ackedRow.driver_ack_time
         ? new Date(ackedRow.driver_ack_time).toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
         : '';
+      const types = rowsD.map(r => r.display_type).filter(Boolean);
+      const cardType = types.includes('越库') ? '越库' : (types.includes('留库') ? '留库' : '');
       return `
       <div class="dock busy ${anyLate ? 'late' : ''}">
         <div class="dock-top">
@@ -280,6 +285,7 @@
             <span>叫车：</span><b class="${late ? 'late-text' : ''}">${r.call_time ? mins + ' 分钟' + (late ? '（超时）' : '') : '刚刚'}</b>
           </div>`;
         }).join('')}
+        ${cardType ? `<span class="dock-type ${cardType === '越库' ? 'cross' : 'store'}">${cardType}</span>` : ''}
       </div>`;
     }).join('') || '<div class="empty" style="grid-column:1/-1;">暂无卸货车辆</div>';
 
