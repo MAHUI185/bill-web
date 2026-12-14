@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta http-equiv="Cache-Control" content="no-store">
+<title>合肥冻仓 · 签到排队</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #fff; font-family: -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; }
+  .logo { height: 30px; width: auto; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0 0 20px; }
+  .card { background: #111c2e; border: 1px solid #1e293b; border-radius: 14px; padding: 20px; width: 100%; max-width: 420px; box-sizing: border-box; }
+  label { display: block; font-size: 13px; color: #94a3b8; margin: 12px 0 6px; }
+  input { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px; box-sizing: border-box; }
+  button { width: 100%; margin-top: 20px; padding: 14px; border: none; border-radius: 10px; background: #1677ff; color: #fff; font-size: 18px; font-weight: bold; }
+  button:disabled { opacity: .6; }
+  .msg { font-size: 14px; margin-top: 12px; min-height: 20px; color: #fbbf24; }
+  .ok { color: #4ade80; }
+  .err { color: #f87171; }
+  .result { margin-top: 14px; text-align: center; }
+  .result .code { font-size: 30px; font-weight: bold; color: #fbbf24; letter-spacing: 2px; margin: 8px 0; }
+  .result a { display: block; margin-top: 14px; padding: 12px; border-radius: 10px; background: #1677ff; color: #fff; text-decoration: none; font-size: 16px; }
+  .sub { font-size: 13px; color: #94a3b8; margin-top: 8px; }
+</style>
+<script src="../supabase-js.js"></script>
+</head>
+<body>
+  <img class="logo" src="../logo-rtmart.png?v=20261212e" alt="大润发">
+  <h1>合肥冻仓 · 签到排队</h1>
+  <div class="card">
+    <label>车牌号</label>
+    <input id="plate" placeholder="如 皖A12345" autocomplete="off">
+    <label>手机号</label>
+    <input id="phone" inputmode="numeric" placeholder="司机手机号" autocomplete="off">
+    <label>司机姓名</label>
+    <input id="name" placeholder="司机姓名" autocomplete="off">
+    <label>箱数（可不填）</label>
+    <input id="boxes" inputmode="numeric" placeholder="本车箱数" autocomplete="off">
+    <button id="submit">签到排队</button>
+    <div class="msg" id="msg"></div>
+    <div class="result" id="result"></div>
+  </div>
+  <div class="sub">签到后请按页面提示等待叫号</div>
+
+<script>
+(function () {
+  const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent)
+  const SUPABASE_PROXY = 'https://api.mahui.pw'
+  const SUPABASE_DIRECT = 'https://gpjdzgakvqhnpykuqbfr.supabase.co'
+  const SUPABASE_URL = IS_MOBILE ? SUPABASE_PROXY : SUPABASE_DIRECT
+  const SUPABASE_KEY = 'sb_publishable_vUAhYoF1D51WyWlPnLzSlA_JDBODtaW'
+
+  const qs = new URLSearchParams(location.search)
+  const WH = qs.get('wh') || '8108'
+
+  if (!window.supabase || !window.supabase.createClient) {
+    document.getElementById('msg').innerHTML = '<span class="err">排队组件加载失败，请检查网络后刷新</span>'
+    return
+  }
+
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+
+  async function apiFetch(input, init = {}) {
+    const url = typeof input === 'string' ? input : (input && input.url) || ''
+    if (!IS_MOBILE || !url.startsWith(SUPABASE_PROXY)) return fetch(input, init)
+    const u = new URL(url)
+    return fetch(u.pathname + u.search, init)
+  }
+
+  const msgEl = document.getElementById('msg')
+  const btn = document.getElementById('submit')
+
+  btn.onclick = async () => {
+    const plate = document.getElementById('plate').value.trim().toUpperCase()
+    const phone = document.getElementById('phone').value.trim()
+    const name = document.getElementById('name').value.trim()
+    const boxes = Number(document.getElementById('boxes').value.trim() || 0)
+
+    if (!plate) return msgEl.innerHTML = '<span class="err">请填写车牌号</span>'
+    if (!phone || !name) return msgEl.innerHTML = '<span class="err">请填写手机号和司机姓名</span>'
+    if (!/^1\d{10}$/.test(phone)) return msgEl.innerHTML = '<span class="err">手机号格式不正确</span>'
+
+    btn.disabled = true
+    btn.innerText = '签到中...'
+    msgEl.innerHTML = ''
+
+    try {
+      const { data, error } = await sb.rpc('create_driver_walkin', {
+        p_warehouse: WH,
+        p_plate: plate,
+        p_driver_name: name,
+        p_driver_phone: phone,
+        p_boxes: isNaN(boxes) ? 0 : boxes
+      })
+      if (error) throw error
+      const r = Array.isArray(data) ? data[0] : data
+      if (!r || !r.ok) {
+        msgEl.innerHTML = '<span class="err">' + ((r && r.message) || '签到失败') + '</span>'
+        btn.disabled = false
+        btn.innerText = '签到排队'
+        return
+      }
+
+      document.getElementById('result').innerHTML = `
+        <div class="ok">${r.message || '签到成功'}</div>
+        <div class="code">${r.code || ''}</div>
+        <div class="sub">请保留此预约码，等待叫号</div>
+        <a href="./track.html?code=${encodeURIComponent(r.code || '')}">查看排队进度 / 等待叫号</a>
+      `
+      btn.style.display = 'none'
+      msgEl.innerHTML = ''
+    } catch (e) {
+      msgEl.innerHTML = '<span class="err">签到失败：' + (e.message || e) + '</span>'
+      btn.disabled = false
+      btn.innerText = '签到排队'
+    }
+  }
+})()
+</script>
+</body>
+</html>
