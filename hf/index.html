@@ -34,8 +34,8 @@
     <input id="phone" inputmode="numeric" placeholder="司机手机号" autocomplete="off">
     <label>司机姓名</label>
     <input id="name" placeholder="司机姓名" autocomplete="off">
-    <label>箱数（可不填）</label>
-    <input id="boxes" inputmode="numeric" placeholder="本车箱数" autocomplete="off">
+    <label>箱数 *</label>
+    <input id="boxes" inputmode="numeric" placeholder="本车箱数（必填）" autocomplete="off">
     <button id="submit">签到排队</button>
     <div class="msg" id="msg"></div>
     <div class="result" id="result"></div>
@@ -79,6 +79,7 @@
     if (!plate) return msgEl.innerHTML = '<span class="err">请填写车牌号</span>'
     if (!phone || !name) return msgEl.innerHTML = '<span class="err">请填写手机号和司机姓名</span>'
     if (!/^1\d{10}$/.test(phone)) return msgEl.innerHTML = '<span class="err">手机号格式不正确</span>'
+    if (!Number.isFinite(boxes) || boxes <= 0) return msgEl.innerHTML = '<span class="err">请填写箱数</span>'
 
     btn.disabled = true
     btn.innerText = '签到中...'

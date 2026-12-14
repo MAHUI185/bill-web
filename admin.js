@@ -123,6 +123,10 @@ export async function renderAdmin(view, context) {
     const navFillBtn = document.querySelector('#nav button[data-k="fill"]')
     if (navFillBtn) navFillBtn.click()
   }
+  if (isHfAdminOnly()) {
+    const fillBtn = document.getElementById('btn-goto-fill')
+    if (fillBtn) fillBtn.style.display = 'none'
+  }
 
   document.querySelectorAll('#admin-tabs button').forEach(b => {
     b.onclick = () => {
@@ -189,6 +193,13 @@ function accessibleWhs(list) {
   if (isSuper()) return arr
   const allowed = new Set(ctx.adminWhs || [])
   return arr.filter(w => allowed.has(w.warehouse_code))
+}
+
+// 仅合肥仓管理员：不显示代报，日志只看排队日志
+function isHfAdminOnly() {
+  if (isSuper()) return false
+  const ws = ctx.adminWhs || []
+  return ws.length === 1 && ws[0] === '8108'
 }
 
 // 只有一个授权仓时不需要再点选
@@ -4060,11 +4071,13 @@ async function renderLogs(v) {
       <span style="font-size:12px;color:#999;">切换仓库后，各日志按所选仓库过滤</span>
     </div>
     <div class="tabs" id="log-tabs">
-      <button data-t="op" class="active">操作日志</button>
-      <button data-t="edit">厂商修改记录</button>
-      <button data-t="batch">导出批次</button>
-      <button data-t="ledger">排队日志</button>
-      <button data-t="queue">操作流水</button>
+      ${isHfAdminOnly()
+        ? `<button data-t="ledger" class="active">排队日志</button>`
+        : `<button data-t="op" class="active">操作日志</button>
+           <button data-t="edit">厂商修改记录</button>
+           <button data-t="batch">导出批次</button>
+           <button data-t="ledger">排队日志</button>
+           <button data-t="queue">操作流水</button>`}
     </div>
     <div id="log-view"></div>`
 
@@ -4518,7 +4531,8 @@ async function renderLogs(v) {
     }
   })
 
-  renderOp()
+  if (isHfAdminOnly()) renderQueueLedger()
+  else renderOp()
 }
 
 // ================= 8. 系统配置 =================
