@@ -462,8 +462,12 @@ async function renderMain() {
   }
 
   const nav = document.getElementById('nav')
+  const isHfAdmin = isAdmin && currentRole !== 'super_admin'
+    && vendorWarehouses.length === 1 && vendorWarehouses[0].warehouse_code === '8108'
   const baseTabs = isAdmin
-    ? [['fill', '管理填报'], ['checkin', '到仓信息'], ['admin', '管理后台']]
+    ? (isHfAdmin
+        ? [['checkin', '到仓信息'], ['admin', '管理后台']]
+        : [['fill', '管理填报'], ['checkin', '到仓信息'], ['admin', '管理后台']])
     : [['fill', '填报'], ['checkin', '到仓信息'], ['my', '我的单据'], ['products', '商品资料'], ['qc', '质检报告'], ['billing', '我的对账']]
 
   const buildVendorTabs = () => {
@@ -562,7 +566,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261212e')
+      const mod = await import('./admin.js?v=20261214a')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -3031,7 +3035,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261212e')
+        const mod = await import('./admin.js?v=20261214a')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
