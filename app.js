@@ -18,6 +18,7 @@ let isLogistics = false
 let myVendors = []
 const ALL_VENDOR_FEATURES = ['fill', 'walkin', 'checkin', 'bills', 'products', 'qc', 'billing']
 let vendorWarehouses = []
+let adminWarehouses = []
 let whNameCache = new Map()
 
 function whDisplay(code) {
@@ -408,6 +409,15 @@ async function renderMain() {
     vendorWarehouses = []
     selectedVendorWh = ''
     vendorFeatures = ALL_VENDOR_FEATURES.slice()
+    adminWarehouses = []
+    if (isAdmin) {
+      try {
+        const { data: aw } = await supabase.from('vendor_warehouse')
+          .select('warehouse_code')
+          .eq('vendor_id', currentUser.id)
+        adminWarehouses = (aw || []).map(x => x.warehouse_code).filter(Boolean)
+      } catch (e) {}
+    }
   }
 
   if (!isPlainVendor) {
@@ -463,7 +473,7 @@ async function renderMain() {
 
   const nav = document.getElementById('nav')
   const isHfAdmin = isAdmin && currentRole !== 'super_admin'
-    && vendorWarehouses.length === 1 && vendorWarehouses[0].warehouse_code === '8108'
+    && adminWarehouses.length === 1 && adminWarehouses[0] === '8108'
   const baseTabs = isAdmin
     ? (isHfAdmin
         ? [['checkin', '到仓信息'], ['admin', '管理后台']]
@@ -566,7 +576,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261214a')
+      const mod = await import('./admin.js?v=20261214b')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -3035,7 +3045,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261214a')
+        const mod = await import('./admin.js?v=20261214b')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
