@@ -83,6 +83,7 @@ export async function renderAdmin(view, context) {
       <button data-t="logs">日志</button>
       <button data-t="ann">公告管理</button>
       <button data-t="sys">系统配置</button>
+      <button data-t="qr">签到二维码</button>
     `
     defaultTab = 'bills'
   } else if (context.currentRole === 'admin') {
@@ -157,6 +158,9 @@ async function renderTab(key) {
     if (key === 'logs') return renderLogs(v)
     if (key === 'ann') return renderAnnouncements(v)
     if (key === 'sys') return renderSys(v)
+    if (key === 'logs') return renderLogs(v)
+    if (key === 'dockmaster') return renderDockMaster(v)
+    if (key === 'qr') return renderHFQr(v)
   } catch (e) {
     console.error(e)
     v.innerHTML = ctx.msg('加载失败，请刷新重试', false)
@@ -172,7 +176,10 @@ const ADMIN_MENU_FEATURES = [
   ['logistics', '物流商管理'],
   ['bills', '单据管理'],
   ['qc', '质检报告'],
-  ['billing', '财务对账']
+  ['billing', '财务对账'],
+  ['logs', '日志'],
+  ['dockmaster', '码头/收货员'],
+  ['qr', '签到二维码']
 ]
 const DEFAULT_ADMIN_FEATURES = ['vendors', 'logistics']
 
@@ -3023,9 +3030,37 @@ async function renderBaseSub(key) {
 }
 
 // ===== 6.0 码头管理 =====
+async function renderHFQr(v) {
+  const allowed = (typeof isSuper === 'function' && isSuper()) || (ctx.adminWhs || []).includes('8108')
+  if (!allowed) {
+    v.innerHTML = '<p style="color:#666;">合肥仓签到二维码仅合肥仓管理员可见</p>'
+    return
+  }
+  const url = 'https://bill.mahui.pw/hf/?wh=8108'
+  v.innerHTML = `
+    <div class="card" style="box-shadow:none;padding:16px;text-align:center;">
+      <h2 style="margin:0 0 8px;">合肥冻仓签到码</h2>
+      <p style="font-size:13px;color:#666;margin-bottom:14px;">司机扫码，填写车牌、手机号、姓名即可签到排队。</p>
+      <div id="hf-qr-wrap" style="position:relative;display:inline-block;padding:12px;background:#fff;border-radius:8px;">
+        <div id="hf-qr"></div>
+        <img src="./logo-rtmart.png" alt="大润发" style="position:absolute;left:50%;top:50%;width:46px;height:auto;transform:translate(-50%,-50%);background:#fff;padding:3px;border-radius:6px;" />
+      </div>
+      <div><input readonly value="${url}" style="margin-top:12px;font-size:12px;width:100%;max-width:360px;" onclick="this.select()" /></div>
+      <button class="secondary" id="hf-qr-print" style="margin-top:10px;">打印二维码</button>
+    </div>`
+  const qr = document.getElementById('hf-qr')
+  if (window.QRCode) {
+    new window.QRCode(qr, { text: url, width: 260, height: 260, correctLevel: window.QRCode.CorrectLevel.H })
+  } else {
+    qr.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(url)}" />`
+  }
+  document.getElementById('hf-qr-print').onclick = () => window.print()
+}
+
 async function renderDockMaster(v) {
-  const { data: whs } = await ctx.supabase.from('warehouse')
+  const { data: whsAll } = await ctx.supabase.from('warehouse')
     .select('warehouse_code, warehouse_name').order('warehouse_code')
+  const whs = accessibleWhs(whsAll)
   const { data: docks } = await ctx.supabase.from('dock')
     .select('*').order('warehouse_code').order('sort_order')
   const { data: receivers } = await ctx.supabase.from('dock_receiver')
