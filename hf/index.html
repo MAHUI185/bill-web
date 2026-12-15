@@ -70,6 +70,19 @@
   const msgEl = document.getElementById('msg')
   const btn = document.getElementById('submit')
 
+  function getLocation() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error('当前浏览器不支持定位'))
+      navigator.geolocation.getCurrentPosition(
+        p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        err => reject(new Error(err && err.code === 1
+          ? '请允许定位权限后重新签到'
+          : '定位失败，请开启手机定位后重新签到')),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      )
+    })
+  }
+
   btn.onclick = async () => {
     const plate = document.getElementById('plate').value.trim().toUpperCase()
     const phone = document.getElementById('phone').value.trim()
@@ -85,13 +98,25 @@
     btn.innerText = '签到中...'
     msgEl.innerHTML = ''
 
+    let loc
+    try {
+      loc = await getLocation()
+    } catch (e) {
+      msgEl.innerHTML = '<span class="err">' + (e.message || '请开启手机定位后重新签到') + '</span>'
+      btn.disabled = false
+      btn.innerText = '签到排队'
+      return
+    }
+
     try {
       const { data, error } = await sb.rpc('create_driver_walkin', {
         p_warehouse: WH,
         p_plate: plate,
         p_driver_name: name,
         p_driver_phone: phone,
-        p_boxes: isNaN(boxes) ? 0 : boxes
+        p_boxes: isNaN(boxes) ? 0 : boxes,
+        p_lat: loc.lat,
+        p_lng: loc.lng
       })
       if (error) throw error
       const r = Array.isArray(data) ? data[0] : data
