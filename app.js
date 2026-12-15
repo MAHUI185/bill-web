@@ -576,7 +576,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261214b')
+      const mod = await import('./admin.js?v=20261215a')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -1107,9 +1107,9 @@ async function renderFill(view) {
   let outRows = [newOutRowForVendor(myVendorCode)]
 
   function newInRowForVendor(vc) {
-    const f = calcInFields('VMI入库', vc)
+    const f = calcInFields('', vc)
     return {
-      source_no: '', bill_type: 'VMI入库',
+      source_no: '', bill_type: '',
       vendor_code: f.vendor_code, owner_code: f.owner_code,
       location_code: (locs && locs[0]) ? locs[0].location_code : '',
       product_code: '', spec: '', quantity: '',
@@ -1118,9 +1118,9 @@ async function renderFill(view) {
     }
   }
   function newOutRowForVendor(vc) {
-    const f = calcOutFields('VMI出库', vc, defaultStoreCode)
+    const f = calcOutFields('', vc, defaultStoreCode)
     return {
-      bill_type: 'VMI出库',
+      bill_type: '',
       source_no: '',
       owner_code: f.owner_code,
       store_code: f.store_code,
@@ -1177,7 +1177,7 @@ async function renderFill(view) {
         
         <div style="background:#f6ffed; border:1px dashed #b7eb8f; border-radius:4px; padding:12px; margin-bottom:12px;">
           <div style="font-size:13px; color:#389e0d; margin-bottom:8px; font-weight:bold;">
-            ⚡ 批量录入（从 Excel 复制：货号 / 箱数）
+            ⚡ 批量录入（类型取第一行所选类型，从 Excel 复制：货号 / 箱数）
           </div>
           <textarea id="in-paste-area" placeholder="在此粘贴，支持多行。例如：&#10;4303389   2&#10;4303387   3" style="width:100%; height:80px; padding:8px; border:1px solid #ccc; border-radius:4px; font-family:monospace; margin-bottom:8px;"></textarea>
           <div style="display:flex; gap:8px;">
@@ -1205,8 +1205,8 @@ async function renderFill(view) {
         
         <div style="background:#f0f5ff; border:1px dashed #91caff; border-radius:4px; padding:12px; margin-bottom:12px;">
           <div style="font-size:13px; color:#1677ff; margin-bottom:8px; font-weight:bold;">
-            ⚡ 批量录入（${ENABLE_DSP_TYPES ? '智能识别 VMI/DSP' : 'VMI 出库'}）<br>
-            <span style="font-size:12px; font-weight:normal; color:#666;">${ENABLE_DSP_TYPES ? '复制 3 列(单号/货号/箱数)将默认 VMI 出库；复制 4 列(单号/货号/箱数/门店)将自动识别为 DSP 出库。' : '复制 3 列(单号/货号/箱数)，默认 VMI 出库。'}</span>
+            ⚡ 批量录入（类型取第一行所选类型）<br>
+            <span style="font-size:12px; font-weight:normal; color:#666;">先在第一行选择出库类型，粘贴后新增行沿用该类型；DSP 出库可带第4列门店。</span>
           </div>
           <textarea id="out-paste-area" placeholder="在此粘贴，支持多行。例如：&#10;VMI: 262881558   4303389   2${ENABLE_DSP_TYPES ? '&#10;DSP: 264065450   4251857   1   2017济宁店' : ''}" style="width:100%; height:80px; padding:8px; border:1px solid #ccc; border-radius:4px; font-family:monospace; margin-bottom:8px;"></textarea>
           <div style="display:flex; gap:8px;">
@@ -1335,18 +1335,32 @@ async function renderFill(view) {
     if (btnAddIn) btnAddIn.onclick = () => {
       const currentDate = (inRows.find(r => isInRowFilled(r) && r.arrival_date) || {}).arrival_date
       const row = newInRowForVendor(myVendorCode)
+      row.bill_type = inRows[0]?.bill_type || ''
+      const f = calcInFields(row.bill_type, myVendorCode)
+      row.vendor_code = f.vendor_code
+      row.owner_code = f.owner_code
       if (currentDate) row.arrival_date = currentDate
       inRows.push(row)
       renderInTable(); renderPreview()
     }
 
     const btnAddOut = document.getElementById('btn-add-out')
-    if (btnAddOut) btnAddOut.onclick = () => { outRows.push(newOutRowForVendor(myVendorCode)); renderOutTable(); renderPreview() }
+    if (btnAddOut) btnAddOut.onclick = () => {
+      const row = newOutRowForVendor(myVendorCode)
+      row.bill_type = outRows[0]?.bill_type || ''
+      const f = calcOutFields(row.bill_type, myVendorCode, defaultStoreCode)
+      row.owner_code = f.owner_code
+      row.store_code = f.store_code
+      outRows.push(row)
+      renderOutTable(); renderPreview()
+    }
     
     // 入库解析
     document.getElementById('btn-parse-in').onclick = () => {
       const txt = document.getElementById('in-paste-area').value.trim()
       if (!txt) return alert('请先粘贴数据')
+      const batchType = (inRows[0]?.bill_type || '').trim()
+      if (!batchType) return alert('请先在下方第一行选择入库类型，再粘贴数据')
 
       const lines = txt.split(/\r?\n/).filter(l => l.trim())
       const parsedMap = new Map()
@@ -1383,10 +1397,14 @@ async function renderFill(view) {
 
       let addedCount = 0
       parsedMap.forEach(item => {
-        const existRow = inRows.find(r => r.bill_type === 'VMI入库' && r.product_code === item.product_code)
+        const existRow = inRows.find(r => r.bill_type === batchType && r.product_code === item.product_code)
         if (existRow) existRow.quantity = Number(existRow.quantity) + item.quantity
         else {
           const newRow = newInRowForVendor(myVendorCode)
+          newRow.bill_type = batchType
+          const f = calcInFields(batchType, myVendorCode)
+          newRow.vendor_code = f.vendor_code
+          newRow.owner_code = f.owner_code
           Object.assign(newRow, item)
           newRow.arrival_date = existingInDate
           inRows.push(newRow)
@@ -1405,6 +1423,9 @@ async function renderFill(view) {
     document.getElementById('btn-parse-out').onclick = () => {
       const txt = document.getElementById('out-paste-area').value.trim()
       if (!txt) return alert('请先粘贴数据')
+      const batchType = (outRows[0]?.bill_type || '').trim()
+      if (!batchType) return alert('请先在下方第一行选择出库类型，再粘贴数据')
+      const isDspType = batchType === 'DSP出库' || batchType === '济转西DSP(留库)' || batchType === '济转西DSP(越库)'
 
       const lines = txt.split(/\r?\n/).filter(l => l.trim())
       const parsedMap = new Map()
@@ -1431,15 +1452,10 @@ async function renderFill(view) {
         if (isProductInvalid(p)) { errorMsgs.push(`第 ${i+1} 行：货号 [${product_code}] 资料不完善（缺长宽高或规格不正确），请先去补充`); continue }
         if (!isValidSpec(p.spec)) { errorMsgs.push(`第 ${i+1} 行：货号 [${product_code}] 规格不合规`); continue }
 
-        let billType = 'VMI出库'
+        let billType = batchType
         let storeCode = ''
         
-        if (cols.length >= 4) {
-          if (!ENABLE_DSP_TYPES) {
-            errorMsgs.push(`第 ${i+1} 行：DSP 业务已暂停，暂不支持 4 列 DSP 出库`)
-            continue
-          }
-          billType = 'DSP出库'
+        if (isDspType && cols.length >= 4) {
           const rawStore = cols[3]
           const matchedStore = myStores.find(s => s.store_code === rawStore || rawStore.includes(s.store_name) || rawStore.includes(s.store_code))
           
@@ -1488,10 +1504,11 @@ async function renderFill(view) {
           newRow.quantity = item.quantity
           
           newRow.bill_type = item.billType
-          if (item.billType === 'DSP出库') {
-            newRow.owner_code = '8888'
-            newRow.store_code = item.storeCode
-          }
+          const f = calcOutFields(item.billType, myVendorCode, defaultStoreCode)
+          newRow.owner_code = f.owner_code
+          newRow.store_code = item.billType === 'DSP出库'
+            ? (item.storeCode || '')
+            : f.store_code
 
           outRows.push(newRow)
           addedCount++
@@ -1568,6 +1585,7 @@ async function renderFill(view) {
       inRows.forEach((r, idx) => {
         if (!isInRowFilled(r)) return
         const missing = []
+        if (!r.bill_type) missing.push('类型')
         if (!r.location_code) missing.push('仓位')
         if (!r.product_code) missing.push('商品代码')
         if (!r.spec) errors.push(`入库单 第 ${idx+1} 行：商品 [${r.product_code}] ${SPEC_EMPTY_MSG}`)
@@ -1580,6 +1598,7 @@ async function renderFill(view) {
       outRows.forEach((r, idx) => {
         if (!isOutRowFilled(r)) return
         const missing = []
+        if (!r.bill_type) missing.push('类型')
         if (r.bill_type === 'VMI出库' && !r.source_no) missing.push('采购单号')
         if (!r.location_code) missing.push('仓位')
         if (!r.product_code) missing.push('商品代码')
@@ -2224,6 +2243,7 @@ async function renderFill(view) {
       return `<tr>
       <td>
         <select data-i="${i}" data-f="bill_type" style="width:120px;margin:0;padding:4px;">
+          <option value="" ${!r.bill_type?'selected':''}>请选择类型</option>
           <option value="VMI入库" ${r.bill_type==='VMI入库'?'selected':''}>VMI入库</option>
           ${ENABLE_DSP_TYPES ? `<option value="DSP入库" ${r.bill_type==='DSP入库'?'selected':''}>DSP入库</option>` : ''}
           <option value="济转西RT(入库)" ${r.bill_type==='济转西RT(入库)'?'selected':''}>济转西RT(入库)</option>
@@ -2306,6 +2326,7 @@ async function renderFill(view) {
     tbody.innerHTML = outRows.map((r, i) => `<tr>
       <td>
         <select data-i="${i}" data-f="bill_type" style="width:140px;margin:0;padding:4px;">
+          <option value="" ${!r.bill_type?'selected':''}>请选择类型</option>
           <option value="VMI出库" ${r.bill_type==='VMI出库'?'selected':''}>VMI出库</option>
           ${ENABLE_DSP_TYPES ? `<option value="DSP出库" ${r.bill_type==='DSP出库'?'selected':''}>DSP出库</option>` : ''}
           <option value="济转西RT(留库)" ${r.bill_type==='济转西RT(留库)'?'selected':''}>济转西RT(留库)</option>
@@ -3045,7 +3066,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261214b')
+        const mod = await import('./admin.js?v=20261215a')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
