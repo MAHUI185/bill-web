@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta http-equiv="Cache-Control" content="no-store">
-<title>合肥冻仓 · 签到排队</title>
+<title>合肥冷链仓 · 签到排队</title>
 <style>
   body { margin: 0; background: #0f172a; color: #fff; font-family: -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; }
   .logo { height: 30px; width: auto; margin-bottom: 18px; }
@@ -26,7 +26,7 @@
 </head>
 <body>
   <img class="logo" src="../logo-rtmart.png?v=20261212e" alt="大润发">
-  <h1>合肥冻仓 · 签到排队</h1>
+  <h1>合肥冷链仓 · 签到排队</h1>
   <div class="card">
     <label>车牌号</label>
     <input id="plate" placeholder="如 皖A12345" autocomplete="off">
@@ -101,6 +101,11 @@
         btn.innerText = '签到排队'
         return
       }
+
+      try {
+        localStorage.setItem('dock_driver_name', name)
+        localStorage.setItem('dock_driver_phone', phone)
+      } catch (e) {}
 
       document.getElementById('result').innerHTML = `
         <div class="ok">${r.message || '签到成功'}</div>

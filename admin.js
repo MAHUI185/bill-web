@@ -3050,7 +3050,7 @@ async function renderHFQr(v) {
   const url = 'https://bill.mahui.pw/hf/?wh=8108'
   v.innerHTML = `
     <div class="card" style="box-shadow:none;padding:16px;text-align:center;">
-      <h2 style="margin:0 0 8px;">合肥冻仓签到码</h2>
+      <h2 style="margin:0 0 8px;">合肥冷链仓签到码</h2>
       <p style="font-size:13px;color:#666;margin-bottom:14px;">司机扫码，填写车牌、手机号、姓名即可签到排队。</p>
       <div id="hf-qr-wrap" style="position:relative;display:inline-block;padding:12px;background:#fff;border-radius:8px;">
         <div id="hf-qr"></div>
