@@ -576,7 +576,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261215a')
+      const mod = await import('./admin.js?v=20261217a')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -854,9 +854,7 @@ async function openWalkinModal(myVendorCode, myWhs) {
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
                   <label style="font-size:13px;color:#666;">时段</label>
-                  ${t.existing
-                    ? `<input value="${t.slot}" readonly style="flex:1;background:#f5f5f5;" />`
-                    : `<select data-truck="${i}" data-f="slot" style="flex:1;margin:0;padding:6px;">${slotOptions(t.slot)}</select>`}
+                  <select data-truck="${i}" data-f="slot" style="flex:1;margin:0;padding:6px;">${slotOptions(t.slot)}</select>
                 </div>
                 ${t.existing ? `<div style="font-size:12px;color:#d46b08;margin-top:6px;">已有越库码 ${existingMap[t.seq].appointment_code}，本次 ${t.boxes || 0} 箱并入该码</div>` : ''}
               </div>`).join('')}
@@ -958,6 +956,18 @@ async function openWalkinModal(myVendorCode, myWhs) {
 
           const results = []
           for (const t of trucks) {
+            const ex = t.existing ? existingMap[t.seq] : null
+            if (ex && t.slot !== (ex.arrival_time_slot || '')) {
+              const { error: slotErr } = await supabase.from('bill_order')
+                .update({ arrival_time_slot: t.slot })
+                .eq('appointment_code', ex.appointment_code)
+              if (slotErr) {
+                m.innerHTML = msg('更新原预约时段失败：' + slotErr.message, false)
+                btn.disabled = false
+                btn.innerText = '提交预约'
+                return
+              }
+            }
             const { data, error } = await supabase.rpc('create_walkin_truck', {
               p_vendor_code: myVendorCode,
               p_warehouse: currentWh,
@@ -1937,7 +1947,7 @@ async function renderFill(view) {
       }
 
       let existQ = supabase.from('bill_order')
-        .select('appointment_code, truck_seq, arrival_time_slot, driver_name, driver_phone, queue_status, check_in_time, assigned_dock, call_time, vehicle_key')
+        .select('appointment_code, truck_seq, box_qty, arrival_time_slot, driver_name, driver_phone, queue_status, check_in_time, assigned_dock, call_time, vehicle_key')
         .eq('warehouse_code', myWhs[0])
         .eq('arrival_date', date)
         .neq('bill_type', '无单预约')
@@ -2038,9 +2048,7 @@ async function renderFill(view) {
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
                   <label style="font-size:13px;color:#666;">时段</label>
-                  ${t.existing
-                    ? `<input value="${t.slot}" readonly style="flex:1;background:#f5f5f5;" />`
-                    : `<select data-truck="${i}" data-f="slot" style="flex:1;margin:0;padding:6px;">${slotOptions(t.slot)}</select>`}
+                  <select data-truck="${i}" data-f="slot" style="flex:1;margin:0;padding:6px;">${slotOptions(t.slot)}</select>
                 </div>
                 ${t.existing ? `<div style="font-size:12px;color:#d46b08;margin-top:6px;">已有预约 ${existingMap[t.seq].appointment_code}，本次 ${t.boxes || 0} 箱并入该码</div>` : ''}
               </div>`).join('')}
@@ -2131,8 +2139,13 @@ async function renderFill(view) {
 
           const slotBoxes = {}
           trucks.forEach(t => {
-            const slot = t.existing ? existingMap[t.seq].arrival_time_slot : t.slot
-            slotBoxes[slot] = (slotBoxes[slot] || 0) + Number(t.boxes)
+            const ex = t.existing ? existingMap[t.seq] : null
+            const slot = t.slot
+            const exBoxes = ex
+              ? (existRows || []).filter(r => r.appointment_code === ex.appointment_code)
+                  .reduce((s, r) => s + Number(r.box_qty || 0), 0)
+              : 0
+            slotBoxes[slot] = (slotBoxes[slot] || 0) + Number(t.boxes) + exBoxes
           })
           for (const [slot, boxes] of Object.entries(slotBoxes)) {
             const { error } = await supabase.rpc('check_and_book_capacity', {
@@ -2146,7 +2159,13 @@ async function renderFill(view) {
           for (let gi = 0; gi < trucks.length; gi++) {
             const t = trucks[gi]
             const ex = t.existing ? existingMap[t.seq] : null
-            const slot = ex ? ex.arrival_time_slot : t.slot
+            const slot = t.slot
+            if (ex && slot !== (ex.arrival_time_slot || '')) {
+              const { error: slotErr } = await supabase.from('bill_order')
+                .update({ arrival_time_slot: slot })
+                .eq('appointment_code', ex.appointment_code)
+              if (slotErr) { m.innerHTML = msg('更新原预约时段失败：' + slotErr.message, false); return }
+            }
             const driver = ex ? ex.driver_name : t.driver
             const phone = ex ? ex.driver_phone : t.phone
             const code = ex ? ex.appointment_code : newCode()
@@ -3066,7 +3085,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261215a')
+        const mod = await import('./admin.js?v=20261217a')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
