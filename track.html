@@ -50,6 +50,11 @@
   </div>
 
   <div class="card">
+    <div class="title">预约时段</div>
+    <div class="value" id="disp-slot" style="color:#fbbf24;">--</div>
+  </div>
+
+  <div class="card">
     <div class="title">厂商 / 本车货量</div>
     <div style="font-size: 18px; font-weight: bold;" id="disp-vendor">--</div>
     <div style="font-size: 18px; margin-top: 5px;" id="disp-boxes">-- 箱（本车合计）</div>
@@ -542,6 +547,7 @@
     }
 
     const info = data[0];
+    document.getElementById('disp-slot').innerText = info.time_slot || '--';
     document.getElementById('disp-vendor').innerText = info.vendor_name || '--';
     document.getElementById('disp-boxes').innerText = `${info.total_boxes || 0} 箱（本车合计）`;
     statusEl().style.color = '#fbbf24';
