@@ -717,20 +717,8 @@ async function renderBills(v) {
     const wh = document.getElementById('b-wh').value
     const ex = document.getElementById('b-exported').value
 
-    let countQuery = ctx.supabase.from('bill_order').select('*', { count: 'exact', head: true })
+    let q = ctx.supabase.from('bill_order').select('*', { count: 'exact' })
       .neq('bill_type', '无单预约')
-    if (kw) countQuery = countQuery.or(`vendor_code.ilike.%${kw}%,source_no.ilike.%${kw}%,product_code.ilike.%${kw}%`)
-    if (wh) countQuery = countQuery.eq('warehouse_code', wh)
-    if (ex === '0') countQuery = countQuery.eq('exported', false)
-    if (ex === '1') countQuery = countQuery.eq('exported', true)
-    
-    const { count, error: countErr } = await countQuery
-    if (countErr) {
-      alert('查询总数失败：' + countErr.message)
-      return
-    }
-
-    let q = ctx.supabase.from('bill_order').select('*').neq('bill_type', '无单预约')
     if (kw) q = q.or(`vendor_code.ilike.%${kw}%,source_no.ilike.%${kw}%,product_code.ilike.%${kw}%`)
     if (wh) q = q.eq('warehouse_code', wh)
     if (ex === '0') q = q.eq('exported', false)
@@ -740,7 +728,7 @@ async function renderBills(v) {
     const to = from + pageSize - 1
     q = q.order('id', { ascending: false }).range(from, to)
     
-    const { data, error } = await q
+    const { data, count, error } = await q
     if (error) {
        alert('查询失败：' + error.message)
        return
