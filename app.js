@@ -576,7 +576,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261218a')
+      const mod = await import('./admin.js?v=20261219a')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -2990,7 +2990,7 @@ async function renderCheckin(view) {
       const multi = codes.length > 1
       const allWalkin = g.codes.every(c => c.noOrder)
       const someWalkin = g.codes.some(c => c.noOrder)
-      const slot = g.slots.size > 1 ? '多个时段' : (codes.length ? g.codes[0].slot : '')
+      const slot = Array.from(g.slots).sort()[0] || (codes.length ? g.codes[0].slot : '')
 
       const del = g.codes.find(c => c.noOrder && c.status === 'pending')
 
@@ -3085,7 +3085,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261218a')
+        const mod = await import('./admin.js?v=20261219a')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
