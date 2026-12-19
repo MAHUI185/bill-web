@@ -4376,7 +4376,7 @@ async function renderLogs(v) {
         const lateText = g.status === 'rejected' ? '已拒收' : li.noShow ? '未签到超时' : li.lateMin > 0 ? `迟到 ${li.lateMin} 分` : (g.status === 'pending' ? '待签到' : '准点')
         const lateColor = g.status === 'rejected' ? '#cf1322' : li.noShow ? '#cf1322' : li.lateMin > 0 ? '#d46b08' : (g.status === 'pending' ? '#999' : '#389e0d')
         const codes = Array.from(g.codes)
-        const slotText = Array.from(g.slots).sort()[0] || '—'
+        const slotText = Array.from(g.slots).join('、') || '—'
         const used = g.done && g.checkIn ? Math.max(0, Math.round((new Date(g.done) - new Date(g.checkIn)) / 60000)) + ' 分' : '—'
         return `<tr>
           <td>${Array.from(g.vendorCodes).join('、') || '-'}</td>
