@@ -576,7 +576,7 @@ async function renderView(key) {
   if (key === 'billing') return renderBilling(view)
   if (key === 'admin') {
     try {
-      const mod = await import('./admin.js?v=20261219b')
+      const mod = await import('./admin.js?v=20261221a')
       await mod.renderAdmin(view, {
         supabase, currentUser, currentProfile, isAdmin, currentRole,
         msg, SUPABASE_URL, translateError
@@ -955,6 +955,7 @@ async function openWalkinModal(myVendorCode, myWhs) {
           m.innerHTML = msg('提交中...', true)
 
           const results = []
+          const slotRemain = (n) => Number((slots.find(s => s.slot_name === n) || {}).remaining_boxes || 0)
           for (const t of trucks) {
             const ex = t.existing ? existingMap[t.seq] : null
             if (ex && t.slot !== (ex.arrival_time_slot || '')) {
@@ -968,30 +969,51 @@ async function openWalkinModal(myVendorCode, myWhs) {
                 return
               }
             }
-            const { data, error } = await supabase.rpc('create_walkin_truck', {
-              p_vendor_code: myVendorCode,
-              p_warehouse: currentWh,
-              p_date: currentDate,
-              p_slot: t.slot,
-              p_boxes: Number(t.boxes),
-              p_driver_name: t.driver,
-              p_driver_phone: t.phone,
-              p_truck_seq: Number(t.seq)
-            })
-            if (error) {
-              m.innerHTML = msg('提交失败：' + error.message, false)
+            let need = Number(t.boxes)
+            const order = [t.slot, ...slots.map(s => s.slot_name).filter(n => n !== t.slot)]
+            const allocs = []
+            for (const sn of order) {
+              if (need <= 0) break
+              const avail = slotRemain(sn)
+              if (avail <= 0) continue
+              const take = Math.min(need, avail)
+              allocs.push({ slot: sn, boxes: take })
+              need -= take
+            }
+            if (need > 0) {
+              m.innerHTML = msg(`当前时段合计剩余不足，还差 ${need} 箱`, false)
               btn.disabled = false
               btn.innerText = '提交预约'
               return
             }
-            const r = Array.isArray(data) ? data[0] : data
-            if (!r || !r.ok) {
-              m.innerHTML = msg((r && r.message) || '提交失败', false)
-              btn.disabled = false
-              btn.innerText = '提交预约'
-              return
+            let code = ''
+            for (const a of allocs) {
+              const { data, error } = await supabase.rpc('create_walkin_truck', {
+                p_vendor_code: myVendorCode,
+                p_warehouse: currentWh,
+                p_date: currentDate,
+                p_slot: a.slot,
+                p_boxes: a.boxes,
+                p_driver_name: t.driver,
+                p_driver_phone: t.phone,
+                p_truck_seq: Number(t.seq)
+              })
+              if (error) {
+                m.innerHTML = msg('提交失败：' + error.message, false)
+                btn.disabled = false
+                btn.innerText = '提交预约'
+                return
+              }
+              const r = Array.isArray(data) ? data[0] : data
+              if (!r || !r.ok) {
+                m.innerHTML = msg((r && r.message) || '提交失败', false)
+                btn.disabled = false
+                btn.innerText = '提交预约'
+                return
+              }
+              code = r.code || code
             }
-            results.push({ seq: t.seq, code: r.code })
+            results.push({ seq: t.seq, code, allocs })
           }
 
           modal.remove()
@@ -1009,6 +1031,7 @@ async function openWalkinModal(myVendorCode, myWhs) {
             <div style="text-align:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
               <div style="font-size:13px;color:#666;">第 ${r.seq} 车</div>
               <div style="font-size:22px;font-weight:bold;color:#1677ff;margin:4px 0;">${r.code}</div>
+              ${(r.allocs || []).length > 1 ? `<div style="font-size:12px;color:#d46b08;margin:4px 0;">${r.allocs.map(a => `${a.slot} ${a.boxes} 箱`).join(' / ')}</div>` : ''}
               <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent('https://bill.mahui.pw/track.html?code=' + r.code + '&v=20261123')}" style="width:150px;height:150px;" />
             </div>`).join('')}
           <button class="secondary" style="width:100%;" onclick="this.closest('div').parentElement.remove()">关闭</button>
@@ -2138,15 +2161,27 @@ async function renderFill(view) {
           if (!groups) { m.innerHTML = msg('货量拆分失败，请检查各车箱数', false); return }
 
           const slotBoxes = {}
-          trucks.forEach(t => {
+          for (const t of trucks) {
             const ex = t.existing ? existingMap[t.seq] : null
-            const slot = t.slot
             const exBoxes = ex
               ? (existRows || []).filter(r => r.appointment_code === ex.appointment_code)
                   .reduce((s, r) => s + Number(r.box_qty || 0), 0)
               : 0
-            slotBoxes[slot] = (slotBoxes[slot] || 0) + Number(t.boxes) + exBoxes
-          })
+            let need = Number(t.boxes)
+            for (const sn of [t.slot, ...slots.map(s => s.slot_name).filter(n => n !== t.slot)]) {
+              if (need <= 0) break
+              const avail = Number((slots.find(s => s.slot_name === sn) || {}).remaining_boxes || 0)
+              if (avail <= 0) continue
+              const take = Math.min(need, avail)
+              slotBoxes[sn] = (slotBoxes[sn] || 0) + take
+              need -= take
+            }
+            if (need > 0) {
+              m.innerHTML = msg(`当前时段合计剩余不足，还差 ${need} 箱`, false)
+              return
+            }
+            if (exBoxes) slotBoxes[t.slot] = (slotBoxes[t.slot] || 0) + exBoxes
+          }
           for (const [slot, boxes] of Object.entries(slotBoxes)) {
             const { error } = await supabase.rpc('check_and_book_capacity', {
               p_warehouse: myWhs[0], p_date: date, p_slot: slot, p_boxes: boxes
@@ -2169,32 +2204,52 @@ async function renderFill(view) {
             const driver = ex ? ex.driver_name : t.driver
             const phone = ex ? ex.driver_phone : t.phone
             const code = ex ? ex.appointment_code : newCode()
-            results.push({ seq: t.seq, code })
-            for (const r of groups[gi].rows) {
-              payloads.push({
-                vendor_id: vendorAuthId, warehouse_code: myWhs[0],
-                bill_type: r.bill_type, source_no: r.source_no || null,
-                vendor_code: r.vendor_code, owner_code: r.owner_code,
-                location_code: r.location_code, logistics_mode: getModeByType(r.bill_type),
-                product_code: r.product_code, spec: r.spec, quantity: calcTruckQty(r.spec, r.quantity),
-                price: 1, arrival_date: r.arrival_date || null, effective_date: addOneDay(r.arrival_date),
-                whole_process: 'NO',
-                product_name: r.product_name || '', product_remark: r.product_name || r.product_code || '无',
-                submitter_type: isAdmin ? 'admin' : 'vendor',
-                logistics_code: isLogistics ? (currentProfile?.vendor_code || null) : null,
-                arrival_time_slot: slot,
-                box_qty: Number(r.quantity),
-                driver_name: driver,
-                driver_phone: phone,
-                appointment_code: code,
-                truck_seq: Number(t.seq),
-                vehicle_key: ex ? ex.vehicle_key : null,
-                queue_status: ex && ex.queue_status ? ex.queue_status : 'pending',
-                check_in_time: ex && ex.queue_status !== 'done' ? ex.check_in_time : null,
-                assigned_dock: ex && ex.queue_status !== 'done' ? ex.assigned_dock : null,
-                call_time: ex && ex.queue_status !== 'done' ? ex.call_time : null
-              })
+            let need = Number(t.boxes)
+            const allocs = []
+            for (const sn of [t.slot, ...slots.map(s => s.slot_name).filter(n => n !== t.slot)]) {
+              if (need <= 0) break
+              const avail = Number((slots.find(s => s.slot_name === sn) || {}).remaining_boxes || 0)
+              if (avail <= 0) continue
+              const take = Math.min(need, avail)
+              allocs.push({ slot: sn, boxes: take })
+              need -= take
             }
+            if (need > 0) { m.innerHTML = msg(`当前时段合计剩余不足，还差 ${need} 箱`, false); return }
+            const queue = groups[gi].rows.map(r => ({ ...r, left: Number(r.quantity) || 0 }))
+            for (const a of allocs) {
+              let take = a.boxes
+              for (const q of queue) {
+                if (take <= 0) break
+                if (q.left <= 0) continue
+                const n = Math.min(q.left, take)
+                take -= n
+                q.left -= n
+                payloads.push({
+                  vendor_id: vendorAuthId, warehouse_code: myWhs[0],
+                  bill_type: q.bill_type, source_no: q.source_no || null,
+                  vendor_code: q.vendor_code, owner_code: q.owner_code,
+                  location_code: q.location_code, logistics_mode: getModeByType(q.bill_type),
+                  product_code: q.product_code, spec: q.spec, quantity: calcTruckQty(q.spec, n),
+                  price: 1, arrival_date: q.arrival_date || null, effective_date: addOneDay(q.arrival_date),
+                  whole_process: 'NO',
+                  product_name: q.product_name || '', product_remark: q.product_name || q.product_code || '无',
+                  submitter_type: isAdmin ? 'admin' : 'vendor',
+                  logistics_code: isLogistics ? (currentProfile?.vendor_code || null) : null,
+                  arrival_time_slot: a.slot,
+                  box_qty: n,
+                  driver_name: driver,
+                  driver_phone: phone,
+                  appointment_code: code,
+                  truck_seq: Number(t.seq),
+                  vehicle_key: ex ? ex.vehicle_key : null,
+                  queue_status: ex && ex.queue_status ? ex.queue_status : 'pending',
+                  check_in_time: ex && ex.queue_status !== 'done' ? ex.check_in_time : null,
+                  assigned_dock: ex && ex.queue_status !== 'done' ? ex.assigned_dock : null,
+                  call_time: ex && ex.queue_status !== 'done' ? ex.call_time : null
+                })
+              }
+            }
+            results.push({ seq: t.seq, code, allocs })
           }
 
           for (const r of validOut) {
@@ -2241,6 +2296,7 @@ async function renderFill(view) {
             <div style="text-align:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
               <div style="font-size:13px;color:#666;">第 ${r.seq} 车</div>
               <div style="font-size:22px;font-weight:bold;color:#1677ff;margin:4px 0;">${r.code}</div>
+              ${(r.allocs || []).length > 1 ? `<div style="font-size:12px;color:#d46b08;margin:4px 0;">${r.allocs.map(a => `${a.slot} ${a.boxes} 箱`).join(' / ')}</div>` : ''}
               <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent('https://bill.mahui.pw/track.html?code=' + r.code + '&v=20261123')}" style="width:150px;height:150px;" />
             </div>`).join('')}
           <button class="secondary" style="width:100%;" onclick="this.closest('div').parentElement.remove()">关闭</button>
@@ -3085,7 +3141,7 @@ async function renderCheckin(view) {
       progWrap.style.display = 'block'
       progWrap.innerHTML = '<p style="color:#999;">加载中...</p>'
       try {
-        const mod = await import('./admin.js?v=20261219b')
+        const mod = await import('./admin.js?v=20261221a')
         await mod.renderDockQueuePage(progWrap, {
           supabase, currentUser, currentProfile, isAdmin, currentRole,
           msg, SUPABASE_URL, translateError
