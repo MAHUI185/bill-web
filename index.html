@@ -3,63 +3,35 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>厂商留库预约系统</title>
-<!-- 引用本地图片 -->
-<link rel="icon" type="image/png" href="./logo.png">
-<!-- ★ 这里已经替换为支持样式（边框、颜色）的 xlsx 库 -->
-<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<meta http-equiv="Cache-Control" content="no-store">
+<title>系统维护中</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #f5f6fa; color: #333; }
-  .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
-  .card { background: #fff; border-radius: 8px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,.06); margin-bottom: 16px; }
-  h1, h2 { margin-bottom: 16px; }
-  h2 { font-size: 18px; }
-  input, select, textarea { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; margin-bottom: 12px; }
-  button { background: #1677ff; color: #fff; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-size: 14px; }
-  button:hover { background: #0958d9; }
-  button.secondary { background: #fff; color: #1677ff; border: 1px solid #1677ff; }
-  button.danger { background: #ff4d4f; }
-  button.small { padding: 4px 10px; font-size: 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { border: 1px solid #eee; padding: 8px; text-align: left; }
-  th { background: #fafafa; }
-  .row { display: flex; gap: 12px; flex-wrap: wrap; }
-  .row > * { flex: 1; min-width: 180px; }
-  .msg { padding: 10px; border-radius: 4px; margin-bottom: 12px; }
-  .msg.ok { background: #f6ffed; color: #389e0d; border: 1px solid #b7eb8f; }
-  .msg.err { background: #fff2f0; color: #cf1322; border: 1px solid #ffccc7; }
-  .nav { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-  .nav button { background: #fff; color: #333; border: 1px solid #ddd; }
-  .nav button.active { background: #1677ff; color: #fff; border-color: #1677ff; }
-  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-  .tabs button { background: transparent; color: #666; border: none; padding: 8px 14px; border-radius: 4px; }
-  .tabs button.active { background: #1677ff; color: #fff; }
-  .stat { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 12px; }
-  .stat.ok { background: #f6ffed; color: #389e0d; }
-  .stat.no { background: #fff2f0; color: #cf1322; }
-  .scroll { max-height: 400px; overflow: auto; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; font-family:-apple-system,"Microsoft YaHei",sans-serif; background:#f5f6fa; color:#333; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .card { background:#fff; border-radius:12px; padding:28px 24px; box-shadow:0 10px 30px rgba(0,0,0,.08); max-width:460px; width:100%; text-align:center; }
+  .logo { max-height:52px; width:auto; margin-bottom:14px; }
+  h1 { font-size:24px; margin:8px 0 10px; }
+  p { color:#555; line-height:1.7; margin:0 0 16px; font-size:14px; }
+  .box { background:#f6ffed; border:1px solid #b7eb8f; border-radius:8px; padding:12px 14px; text-align:left; margin-bottom:16px; font-size:13px; line-height:1.8; }
+  .box a { color:#cf1322; font-weight:bold; text-decoration:none; }
+  .pwd { color:#cf1322; font-weight:bold; }
+  .tiny { color:#888; font-size:12px; margin-top:6px; }
+  .btn { display:block; width:100%; background:#e60012; color:#fff; text-decoration:none; padding:13px 0; border-radius:8px; font-size:16px; font-weight:bold; }
+  .badge { display:inline-block; background:#fff2f0; color:#cf1322; border:1px solid #ffccc7; border-radius:999px; padding:4px 12px; font-size:12px; margin-bottom:12px; }
 </style>
 </head>
 <body>
-<div class="container">
-  <div id="app"></div>
-</div>
-<script src="./qrcode.min.js"></script>
-<script type="module" src="./app.js?v=20261221a"></script>
-<!-- 新系统迁移提示（2026-12-22）：默认引导至 MA-WMS，保留老系统入口 -->
-<div id="migration-notice" style="position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:20px;">
-  <div class="card" style="max-width:460px;width:100%;text-align:center;margin:0;">
-    <span class="rt-logo rt-logo--lg" style="justify-content:center;"><img src="./logo-rtmart.png" alt="大润发" style="max-height:56px;"></span>
-    <h1 style="text-align:center;font-size:24px;margin:12px 0 6px;">MA-WMS 已升级上线</h1>
-    <p style="color:#555;line-height:1.7;margin-bottom:16px;">系统已迁移至新地址，请点击下方按钮前往新系统登录。</p>
-    <div style="background:#f6ffed;border:1px solid #b7eb8f;border-radius:6px;padding:12px;margin-bottom:16px;text-align:left;">
-      <div style="font-size:13px;color:#333;margin-bottom:6px;">新系统地址：<a href="https://ma-wms.mahui.pw" style="color:#cf1322;font-weight:bold;">https://ma-wms.mahui.pw</a></div>
-      <div style="font-size:13px;color:#333;">统一初始密码：<b style="color:#cf1322;">Aa@888888</b></div>
-      <div style="font-size:12px;color:#888;margin-top:6px;">首次登录请按页面提示修改密码；登录账号与老系统一致。</div>
+  <div class="card">
+    <img class="logo" src="./logo-rtmart.png" alt="大润发">
+    <div class="badge">系统维护</div>
+    <h1>系统维护中</h1>
+    <p>老系统已停止使用，请前往新系统登录。</p>
+    <div class="box">
+      <div>新系统地址：<a href="https://ma-wms.mahui.pw">https://ma-wms.mahui.pw</a></div>
+      <div>统一初始密码：<span class="pwd">Aa@888888</span></div>
+      <div class="tiny">首次登录请按页面提示修改密码；登录账号与老系统一致。</div>
     </div>
-    <a href="https://ma-wms.mahui.pw" style="display:block;width:100%;background:#e60012;color:#fff;text-decoration:none;padding:12px 0;border-radius:4px;font-size:16px;font-weight:bold;">立即进入新系统</a>
+    <a class="btn" href="https://ma-wms.mahui.pw">立即进入新系统</a>
   </div>
-</div>
 </body>
 </html>
