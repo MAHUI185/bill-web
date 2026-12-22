@@ -2,36 +2,722 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Cache-Control" content="no-store">
-<title>系统维护中</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>收货工作台</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; font-family:-apple-system,"Microsoft YaHei",sans-serif; background:#f5f6fa; color:#333; display:flex; align-items:center; justify-content:center; padding:20px; }
-  .card { background:#fff; border-radius:12px; padding:28px 24px; box-shadow:0 10px 30px rgba(0,0,0,.08); max-width:460px; width:100%; text-align:center; }
-  .logo { max-height:52px; width:auto; margin-bottom:14px; }
-  h1 { font-size:24px; margin:8px 0 10px; }
-  p { color:#555; line-height:1.7; margin:0 0 16px; font-size:14px; }
-  .box { background:#f6ffed; border:1px solid #b7eb8f; border-radius:8px; padding:12px 14px; text-align:left; margin-bottom:16px; font-size:13px; line-height:1.8; }
-  .box a { color:#cf1322; font-weight:bold; text-decoration:none; }
-  .pwd { color:#cf1322; font-weight:bold; }
-  .tiny { color:#888; font-size:12px; margin-top:6px; }
-  .btn { display:block; width:100%; background:#e60012; color:#fff; text-decoration:none; padding:13px 0; border-radius:8px; font-size:16px; font-weight:bold; }
-  .badge { display:inline-block; background:#fff2f0; color:#cf1322; border:1px solid #ffccc7; border-radius:999px; padding:4px 12px; font-size:12px; margin-bottom:12px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: #f1f5f9; color: #0f172a; font-family: -apple-system, "Microsoft YaHei", sans-serif; padding-bottom: 70px; }
+  header { position: sticky; top: 0; z-index: 10; background: #0f172a; color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+  header .clock { font-size: 18px; color: #38bdf8; font-variant-numeric: tabular-nums; }
+  header a { color: #fca5a5; font-size: 12px; text-decoration: none; margin-left: 10px; }
+  .brand-logo { display: inline-flex; align-items: center; flex: 0 0 auto; }
+  .brand-logo img { height: 24px; width: auto; display: block; }
+  section { padding: 12px 16px 0; }
+  h2 { font-size: 15px; color: #475569; margin: 8px 0 10px; }
+  h2 span { color: #1677ff; }
+  .cards { display: flex; flex-direction: column; gap: 10px; }
+  .card { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.06); border-left: 4px solid #cbd5e1; }
+  .card.calling { border-left-color: #f97316; }
+  .card.calling.late { border-left-color: #dc2626; }
+  .card.calling .late { color: #dc2626; font-weight: bold; }
+  .warn { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+  .ack { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+  .card.priority { border-left-color: #16a34a; background: #f0fdf4; }
+  .stats-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .stats-tabs button { flex: 1; padding: 9px 0; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #475569; font-size: 14px; }
+  .stats-tabs button.active { background: #1677ff; border-color: #1677ff; color: #fff; font-weight: bold; }
+  .stats-self { background: #eff6ff; color: #1677ff; border-radius: 10px; padding: 12px; font-size: 15px; font-weight: bold; margin-bottom: 8px; }
+  .stats-rank { background: #fff; border-radius: 12px; padding: 8px 14px; }
+  .stats-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; color: #334155; }
+  .stats-row:last-child { border-bottom: none; }
+  .stats-row.me { color: #1677ff; font-weight: bold; }
+  .card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card .code { font-size: 20px; font-weight: bold; color: #1677ff; letter-spacing: 1px; }
+  .code-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .rec-type { display: inline-block; font-size: 11px; font-weight: bold; padding: 1px 7px; border-radius: 999px; line-height: 1.6; white-space: nowrap; }
+  .rec-type.cross { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+  .rec-type.store { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
+  .card .dock { background: #ffedd5; color: #c2410c; font-size: 13px; font-weight: bold; padding: 3px 10px; border-radius: 999px; }
+  .card .pos { background: #e0f2fe; color: #0369a1; font-size: 13px; font-weight: bold; padding: 3px 10px; border-radius: 999px; }
+  .card .meta { font-size: 13px; color: #64748b; margin: 8px 0 12px; line-height: 1.6; }
+  .card .btn { width: 100%; border: none; border-radius: 10px; padding: 14px; font-size: 17px; font-weight: bold; color: #fff; }
+  .btn.green { background: #16a34a; }
+  .btn.blue { background: #1677ff; }
+  .btn.red { background: #dc2626; }
+  .btn.orange { background: #ea580c; }
+  .btn:active { opacity: .8; }
+  .empty { color: #94a3b8; text-align: center; padding: 18px; font-size: 14px; background: #fff; border-radius: 12px; }
+  .msg { margin: 10px 16px 0; color: #b91c1c; font-size: 13px; }
+  .footer { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #e2e8f0; padding: 10px 16px; display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8; }
+  .footer a { color: #1677ff; text-decoration: none; }
+  .login-card { margin: 24px 16px; background: #fff; border-radius: 14px; padding: 22px 18px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+  .login-card h2 { font-size: 20px; color: #0f172a; margin: 0 0 6px; }
+  .login-card p { font-size: 13px; color: #64748b; margin: 0 0 18px; line-height: 1.6; }
+  .login-card input { width: 100%; padding: 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 17px; margin-bottom: 12px; }
+  .login-card button { width: 100%; padding: 15px; border: none; border-radius: 10px; background: #1677ff; color: #fff; font-size: 18px; font-weight: bold; }
+  .login-msg { color: #b91c1c; font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100; display: flex; align-items: flex-end; }
+  .sheet { background: #fff; width: 100%; border-radius: 16px 16px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 80vh; overflow: auto; }
+  .sheet h3 { margin: 0 0 12px; font-size: 17px; }
+  .sheet .opt { width: 100%; text-align: left; padding: 14px; border-radius: 10px; border: 1px solid #cbd5e1; background: #f8fafc; margin-bottom: 8px; font-size: 16px; }
+  .sheet .opt:disabled { color: #94a3b8; background: #f1f5f9; }
+  .sheet .opt.primary { border-color: #1677ff; background: #eff6ff; color: #1677ff; font-weight: bold; }
+  .sheet .cancel { width: 100%; padding: 14px; border-radius: 10px; border: none; background: #e2e8f0; color: #475569; font-size: 16px; margin-top: 6px; }
+  .sheet input { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; margin-bottom: 8px; }
+  .sheet select { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; margin-bottom: 8px; background: #fff; }
+  .sheet label.opt { display: flex; align-items: center; gap: 10px; }
+  .sheet label.opt input[type="checkbox"] { width: 22px; height: 22px; margin: 0; }
 </style>
+<script src="./supabase-js.js"></script>
 </head>
 <body>
-  <div class="card">
-    <img class="logo" src="./logo-rtmart.png" alt="大润发">
-    <div class="badge">系统维护</div>
-    <h1>系统维护中</h1>
-    <p>老系统已停止使用，请前往新系统登录。</p>
-    <div class="box">
-      <div>新系统地址：<a href="https://ma-wms.mahui.pw">https://ma-wms.mahui.pw</a></div>
-      <div>统一初始密码：<span class="pwd">Aa@888888</span></div>
-      <div class="tiny">首次登录请按页面提示修改密码；登录账号与老系统一致。</div>
+<header>
+  <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+    <span class="brand-logo"><img src="./logo-rtmart.png?v=20261212e" alt="大润发"></span>
+    <div style="min-width:0;">
+      <h1>收货工作台</h1>
+      <div class="sub"><span id="who">未登录</span><a id="logout" href="javascript:void(0)" style="display:none;">退出登录</a></div>
     </div>
-    <a class="btn" href="https://ma-wms.mahui.pw">立即进入新系统</a>
   </div>
+  <div class="clock" id="clock">--:--</div>
+</header>
+
+<div id="msg" class="msg"></div>
+
+<div id="login-box" class="login-card">
+  <h2>收货员登录</h2>
+  <p>输入姓名和手机号登录（由管理员在「基础数据 → 码头管理」里维护收货员）。微信内会记住登录状态，下次打开自动进入；登录后可叫车、完成收货，选码头后可合并多个预约码一起收货。</p>
+  <input id="lg-name" placeholder="姓名" autocomplete="name" />
+  <input id="lg-phone" placeholder="手机号" type="tel" autocomplete="tel" inputmode="numeric" />
+  <button id="lg-btn">登录</button>
+  <div class="login-msg" id="lg-msg"></div>
+</div>
+
+<div id="workbench" style="display:none;">
+  <section id="stats-section">
+    <h2>收货统计</h2>
+    <div class="stats-tabs">
+      <button data-stats-range="today" class="active">今日</button>
+      <button data-stats-range="week">本周</button>
+      <button data-stats-range="month">本月</button>
+    </div>
+    <div id="stats-self" class="stats-self">本人：-- 车 · -- 箱</div>
+    <div id="stats-rank" class="stats-rank"></div>
+  </section>
+  <section id="priority-wrap" style="display:none;">
+    <h2>优先车辆</h2>
+    <div id="priority-card" class="cards"></div>
+  </section>
+  <section style="padding-top:12px;">
+    <button class="btn blue" id="btn-merge" style="width:100%;">合并收货（多个预约码）</button>
+  </section>
+  <section>
+    <h2>卸货中 <span id="calling-count">0</span></h2>
+    <div id="calling-list" class="cards"></div>
+  </section>
+  <section>
+    <h2>等待叫车 <span id="waiting-count">0</span></h2>
+    <div id="waiting-list" class="cards"></div>
+  </section>
+</div>
+
+<div class="footer">
+  <span id="updated">--</span>
+  <a href="javascript:location.reload()">刷新页面</a>
+</div>
+
+<div id="modal-root"></div>
+
+<script>
+(function () {
+  const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent)
+  const SUPABASE_PROXY = 'https://api.mahui.pw'
+  const SUPABASE_DIRECT = 'https://gpjdzgakvqhnpykuqbfr.supabase.co'
+  const SUPABASE_URL = IS_MOBILE ? SUPABASE_PROXY : SUPABASE_DIRECT
+  const SUPABASE_KEY = 'sb_publishable_vUAhYoF1D51WyWlPnLzSlA_JDBODtaW';
+  const TOKEN_KEY = 'dock_receiver_token_v1';
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  async function apiFetch(input, init = {}) {
+    const url = typeof input === 'string' ? input : (input && input.url) || ''
+    if (!IS_MOBILE || !url.startsWith(SUPABASE_PROXY)) return fetch(input, init)
+
+    const directUrl = SUPABASE_DIRECT + url.slice(SUPABASE_PROXY.length)
+    const ctrl = new AbortController()
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort() }, 5000)
+    if (init.signal) init.signal.addEventListener('abort', () => ctrl.abort(), { once: true })
+
+    try {
+      const res = await fetch(input, { ...init, signal: ctrl.signal })
+      clearTimeout(timer)
+      if (res.status === 502 || res.status === 504) throw new Error('网关错误')
+      return res
+    } catch (e) {
+      clearTimeout(timer)
+      if (!timedOut && init.signal && init.signal.aborted) throw e
+      console.warn('代理请求失败，切换直连：' + (e.message || e))
+      return fetch(directUrl, init)
+    }
+  }
+
+  if (!window.supabase || !window.supabase.createClient) {
+    $('msg').innerText = '页面组件加载失败，请检查网络后刷新';
+    return;
+  }
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: apiFetch } });
+
+  let token = localStorage.getItem(TOKEN_KEY) || '';
+  let me = null;
+  let rows = [];
+  let priority = null;
+  let statsRange = 'today';
+  let timer = null;
+
+  const tick = () => { $('clock').innerText = new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5); };
+  tick();
+  setInterval(tick, 10000);
+
+  function showLogin() {
+    if (timer) { clearInterval(timer); timer = null; }
+    $('login-box').style.display = 'block';
+    $('workbench').style.display = 'none';
+    $('logout').style.display = 'none';
+    $('who').innerText = '未登录';
+  }
+
+  function showWorkbench() {
+    $('login-box').style.display = 'none';
+    $('workbench').style.display = 'block';
+    $('logout').style.display = 'inline';
+    $('who').innerText = '收货员：' + (me.name || '') + (me.warehouse_name || me.warehouse_code ? '（' + (me.warehouse_name || me.warehouse_code) + '）' : '');
+    if (timer) clearInterval(timer);
+    load();
+    loadStats();
+    timer = setInterval(load, 5000);
+  }
+
+  async function rpcOne(fn, args) {
+    const { data, error } = await sb.rpc(fn, args);
+    if (error) throw error;
+    return Array.isArray(data) ? data[0] : data;
+  }
+
+  function withTimeout(promise, ms, message) {
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(message || '网络超时，请重试')), ms);
+      Promise.resolve(promise).then(
+        (v) => { clearTimeout(t); resolve(v); },
+        (e) => { clearTimeout(t); reject(e); }
+      );
+    });
+  }
+
+  async function boot() {
+    if (token) {
+      try {
+        const r = await withTimeout(rpcOne('receiver_me', { p_token: token }), 8000);
+        if (r && r.ok) { me = r; showWorkbench(); return; }
+        token = '';
+        localStorage.removeItem(TOKEN_KEY);
+      } catch (e) {
+        // 网络异常时保留登录信息，等网络恢复后再试，不要清掉
+        $('lg-msg').innerText = '网络异常，登录信息已保留，恢复网络后重新打开即可';
+      }
+    }
+    showLogin();
+  }
+
+  $('lg-btn').onclick = async () => {
+    const name = $('lg-name').value.trim();
+    const phone = $('lg-phone').value.trim();
+    const m = $('lg-msg');
+    m.innerText = '';
+    if (!name || !phone) { m.innerText = '请填写姓名和手机号'; return; }
+    $('lg-btn').disabled = true;
+    $('lg-btn').innerText = '登录中...';
+    try {
+      const r = await withTimeout(rpcOne('receiver_login', { p_name: name, p_phone: phone }), 15000);
+      if (!r || !r.ok) {
+        m.innerText = (r && r.message) || '登录失败';
+        return;
+      }
+      token = r.session_token;
+      localStorage.setItem(TOKEN_KEY, token);
+      me = { name: r.name, warehouse_code: r.warehouse_code };
+      try {
+        const mr = await withTimeout(rpcOne('receiver_me', { p_token: token }), 8000);
+        if (mr && mr.ok) me = mr;
+      } catch (e) { /* 兼容旧函数或网络抖动 */ }
+      showWorkbench();
+    } catch (e) {
+      m.innerText = '登录失败：' + (e.message || e);
+    } finally {
+      $('lg-btn').disabled = false;
+      $('lg-btn').innerText = '登录';
+    }
+  };
+
+  $('logout').onclick = () => {
+    token = '';
+    localStorage.removeItem(TOKEN_KEY);
+    location.reload();
+  };
+
+  $('btn-merge').onclick = () => openMerge();
+
+  document.querySelectorAll('[data-stats-range]').forEach(b => {
+    b.onclick = () => {
+      statsRange = b.dataset.statsRange;
+      document.querySelectorAll('[data-stats-range]').forEach(x => x.classList.toggle('active', x === b));
+      loadStats();
+    };
+  });
+
+  function minutesSince(t) {
+    if (!t) return 0;
+    return Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 60000));
+  }
+
+  async function load() {
+    try {
+      const qRes = await withTimeout(sb.rpc('receiver_queue', { p_token: token }), 12000);
+      if (qRes.error) throw qRes.error;
+      rows = qRes.data || [];
+
+      priority = null;
+      try {
+        const pRes = await withTimeout(sb.rpc('receiver_next', { p_token: token }), 8000);
+        priority = (pRes && pRes.data && pRes.data[0]) || null;
+      } catch (e) { /* 优先车辆加载失败不影响队列 */ }
+
+      $('msg').innerText = '';
+      render();
+      $('updated').innerText = '更新于 ' + new Date().toLocaleTimeString();
+    } catch (e) {
+      if (String(e.message || '').indexOf('登录') >= 0) {
+        token = '';
+        localStorage.removeItem(TOKEN_KEY);
+        showLogin();
+        $('lg-msg').innerText = '登录已失效，请重新登录';
+        return;
+      }
+      $('msg').innerText = '加载失败：' + (e.message || e);
+    }
+  }
+
+  function statsRangeDates(range) {
+    const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const to = fmt(now);
+    if (range === 'week') {
+      const day = now.getDay() || 7;
+      const fromD = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (day - 1));
+      return { from: fmt(fromD), to };
+    }
+    if (range === 'month') {
+      return { from: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`, to };
+    }
+    return { from: to, to };
+  }
+
+  async function loadStats() {
+    if (!token) return;
+    const { from, to } = statsRangeDates(statsRange);
+    let statsRows = [];
+    try {
+      const { data, error } = await withTimeout(sb.rpc('receiver_received_stats', {
+        p_token: token,
+        p_from: from,
+        p_to: to
+      }), 10000);
+      if (error) throw error;
+      statsRows = data || [];
+    } catch (e) {
+      $('stats-self').innerText = '统计暂不可用';
+      $('stats-rank').innerHTML = '';
+      return;
+    }
+
+    const myId = me && me.receiver_id;
+    const mine = statsRows.find(r => String(r.receiver_id) === String(myId));
+    $('stats-self').innerText = mine
+      ? `本人：${mine.vehicles} 车 · ${mine.boxes} 箱`
+      : '本人：0 车 · 0 箱';
+    $('stats-rank').innerHTML = statsRows.slice(0, 10).map((r, i) => `
+      <div class="stats-row ${String(r.receiver_id) === String(myId) ? 'me' : ''}">
+        <span>${i + 1}. ${esc(r.receiver_name || '')}</span>
+        <span>${r.vehicles} 车 · ${r.boxes} 箱</span>
+      </div>`).join('') || '<div style="color:#94a3b8;font-size:13px;text-align:center;padding:6px;">暂无完成记录</div>';
+  }
+
+  function typeTag(t) {
+    if (t === '越库') return '<span class="rec-type cross">越库</span>';
+    if (t === '留库') return '<span class="rec-type store">留库</span>';
+    return '';
+  }
+
+  function render() {
+    renderPriority();
+
+    const calling = rows.filter(v => v.queue_status === 'calling');
+    const waiting = rows.filter(v => v.queue_status !== 'calling')
+      .sort((a, b) => new Date(a.check_in_time || 0) - new Date(b.check_in_time || 0));
+
+    $('calling-count').innerText = calling.length;
+    $('waiting-count').innerText = waiting.length;
+
+    $('calling-list').innerHTML = calling.map(v => {
+      const ownerId = v.call_receiver_id;
+      const mine = !ownerId || !(me && me.receiver_id) || String(ownerId) === String(me.receiver_id);
+      const callMins = v.call_time ? Math.max(0, Math.floor((Date.now() - new Date(v.call_time).getTime()) / 60000)) : 0;
+      const acked = !!v.driver_ack_time;
+      const ackTime = v.driver_ack_time ? new Date(v.driver_ack_time).toLocaleTimeString('zh-CN', { hour12: false }) : '';
+      const late = !acked && callMins >= 10;
+      const relCount = Number(v.call_release_count) || 0;
+      return `
+      <div class="card calling ${late ? 'late' : ''}">
+        <div class="top">
+          <span class="dock">${esc(v.assigned_dock || '未分配码头')}</span>
+          <span class="code-wrap"><span class="code">${esc(v.appointment_code)}</span>${typeTag(v.display_type)}</span>
+        </div>
+        <div class="meta">
+          ${esc(v.vendor_name || '-')} · <b>${v.boxes}</b> 箱<br>
+          ${esc(v.slot || '')}${v.call_time ? ' · 已叫车 <b class="' + (late ? 'late' : '') + '">' + callMins + ' 分钟' + (late ? '（超时）' : '') + '</b>' : ''}
+          ${v.call_receiver_name ? '<br>叫车人：' + esc(v.call_receiver_name) : ''}
+        </div>
+        ${acked ? `<div class="ack">✅ 司机已确认收到叫车${ackTime ? ' · ' + ackTime : ''}</div>` : ''}
+        ${relCount >= 2 && !acked ? `<div class="warn">该车已释放 ${relCount} 次，请先联系司机确认能否到仓</div>` : ''}
+        ${mine && !acked ? `<button class="btn orange" data-release="${esc(v.appointment_code)}" style="margin-bottom:8px;">司机未到，释放码头</button>` : ''}
+        <button class="btn green" data-done="${esc(v.appointment_code)}"
+          ${mine ? '' : 'disabled style="opacity:.45;"'}>
+          ${mine ? '完成收货' : '由 ' + esc(v.call_receiver_name || '他人') + ' 叫车'}
+        </button>
+        ${mine ? `<button class="btn red" data-reject="${esc(v.appointment_code)}" data-boxes="${Number(v.boxes) || 0}" style="margin-top:8px;">拒收</button>` : ''}
+      </div>`;
+    }).join('') || '<div class="empty">暂无卸货车辆</div>';
+
+    $('waiting-list').innerHTML = waiting.map((v, i) => `
+      <div class="card">
+        <div class="top">
+          <span class="pos">第 ${i + 1} 位</span>
+          <span class="code-wrap"><span class="code">${esc(v.appointment_code)}</span>${typeTag(v.display_type)}</span>
+        </div>
+        <div class="meta">
+          ${esc(v.vendor_name || '-')} · <b>${v.boxes}</b> 箱 · ${esc(v.slot || '')}<br>
+          已等 ${minutesSince(v.check_in_time)} 分钟
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn blue" data-call="${esc(v.appointment_code)}" data-wh="${esc(v.warehouse_code || '')}" style="flex:1;">叫车</button>
+          <button class="btn red" data-reject="${esc(v.appointment_code)}" data-boxes="${Number(v.boxes) || 0}" style="flex:0 0 90px;">拒收</button>
+        </div>
+      </div>`).join('') || '<div class="empty">暂无等待车辆</div>';
+
+    document.querySelectorAll('[data-done]').forEach(b => {
+      b.onclick = () => finishVehicle(b.dataset.done);
+    });
+    document.querySelectorAll('[data-release]').forEach(b => {
+      b.onclick = () => releaseCall(b.dataset.release);
+    });
+    document.querySelectorAll('[data-call]').forEach(b => {
+      b.onclick = () => callVehicle(b.dataset.call, b.dataset.wh);
+    });
+    document.querySelectorAll('[data-reject]').forEach(b => {
+      b.onclick = () => openReject(b.dataset.reject, Number(b.dataset.boxes) || 0);
+    });
+  }
+
+  function renderPriority() {
+    const wrap = $('priority-wrap');
+    if (!priority) {
+      wrap.style.display = 'none';
+      $('priority-card').innerHTML = '';
+      return;
+    }
+    wrap.style.display = 'block';
+    const p = priority;
+    $('priority-card').innerHTML = `
+      <div class="card priority">
+        <div class="top">
+          <span class="pos">优先</span>
+          <span class="code-wrap"><span class="code">${esc(p.appointment_code)}</span>${typeTag(p.display_type)}</span>
+        </div>
+        <div class="meta">
+          ${esc(p.vendor_names || '-')} · <b>${p.boxes || 0}</b> 箱<br>
+          ${esc(p.slot || '')}${p.is_late ? ' · <span style="color:#cf1322;">迟到</span>' : ''}
+        </div>
+        <button class="btn blue" id="btn-priority-call">叫车</button>
+      </div>`;
+    $('btn-priority-call').onclick = () => callVehicle(p.appointment_code, p.warehouse_code);
+  }
+
+  async function callVehicle(code, wh) {
+    const dock = await pickDock(wh);
+    if (!dock) return;
+    try {
+      const r = await rpcOne('receiver_call', { p_token: token, p_code: code, p_dock: dock });
+      if (!r || !r.ok) return alert((r && r.message) || '叫车失败');
+      await load();
+    } catch (e) {
+      alert('叫车失败：' + (e.message || e));
+    }
+  }
+
+  async function releaseCall(code) {
+    if (!confirm('确认司机未到，释放码头并重新排队？\n\n车辆不会取消预约，回到原排队位置，可再次叫车。')) return;
+    try {
+      const r = await rpcOne('receiver_release_call', { p_token: token, p_code: code, p_reason: '司机未到' });
+      if (!r || !r.ok) return alert((r && r.message) || '释放失败');
+      await load();
+    } catch (e) {
+      alert('释放失败：' + (e.message || e));
+    }
+  }
+
+  async function finishVehicle(code) {
+    if (!confirm('确认该车已完成收货？')) return;
+    try {
+      const r = await rpcOne('receiver_finish', { p_token: token, p_code: code });
+      if (!r || !r.ok) return alert((r && r.message) || '操作失败');
+      await load();
+      loadStats();
+      pushNext();
+    } catch (e) {
+      alert('操作失败：' + (e.message || e));
+    }
+  }
+
+  async function openReject(code, totalBoxes) {
+    const mask = sheet(`
+      <h3>拒收</h3>
+      <label style="font-size:13px;color:#64748b;">拒收原因</label>
+      <select id="rj-reason">
+        <option value="">请选择</option>
+        <option value="温度不达标">温度不达标</option>
+        <option value="包装破损/污染">包装破损/污染</option>
+        <option value="临期/过期">临期/过期</option>
+        <option value="品类/规格/数量不符">品类/规格/数量不符</option>
+        <option value="无预约/无单据">无预约/无单据</option>
+        <option value="车辆卫生/混装">车辆卫生/混装</option>
+        <option value="其他">其他</option>
+      </select>
+      <label style="font-size:13px;color:#64748b;">拒收箱数（本车共 ${totalBoxes} 箱）</label>
+      <input id="rj-boxes" type="number" min="1" max="${totalBoxes}" value="${totalBoxes}" />
+      <label id="rj-temp-label" style="font-size:13px;color:#64748b;display:none;">实测温度（℃）</label>
+      <input id="rj-temp" type="number" step="0.1" placeholder="温度不达标必填" style="display:none;" />
+      <label style="font-size:13px;color:#64748b;">备注</label>
+      <input id="rj-note" placeholder="其他原因必填，可写具体说明" />
+      <div id="rj-msg" style="color:#b91c1c;font-size:13px;margin-top:6px;"></div>
+      <button class="opt primary" id="rj-ok">确认拒收</button>
+      <button class="cancel" id="rj-cancel">取消</button>
+    `);
+    mask.querySelector('#rj-cancel').onclick = () => mask.remove();
+    const reasonEl = mask.querySelector('#rj-reason');
+    const tempEl = mask.querySelector('#rj-temp');
+    const tempLabel = mask.querySelector('#rj-temp-label');
+    reasonEl.onchange = () => {
+      const show = reasonEl.value === '温度不达标';
+      tempEl.style.display = show ? 'block' : 'none';
+      tempLabel.style.display = show ? 'block' : 'none';
+    };
+    mask.querySelector('#rj-ok').onclick = async () => {
+      const msgEl = mask.querySelector('#rj-msg');
+      const boxes = Number(mask.querySelector('#rj-boxes').value);
+      const reason = reasonEl.value;
+      const note = mask.querySelector('#rj-note').value.trim();
+      const temperature = tempEl.value === '' ? null : Number(tempEl.value);
+      if (!reason) { msgEl.innerText = '请选择拒收原因'; return; }
+      if (!boxes || boxes <= 0 || boxes > totalBoxes) { msgEl.innerText = '拒收箱数不正确'; return; }
+      if (reason === '温度不达标' && temperature === null) { msgEl.innerText = '请填写实测温度'; return; }
+      if (reason === '其他' && !note) { msgEl.innerText = '请填写备注'; return; }
+      const btn = mask.querySelector('#rj-ok');
+      btn.disabled = true;
+      btn.innerText = '提交中...';
+      try {
+        const r = await rpcOne('receiver_reject', {
+          p_token: token,
+          p_code: code,
+          p_boxes: boxes,
+          p_reason: reason,
+          p_note: note || null,
+          p_temperature: temperature
+        });
+        if (!r || !r.ok) {
+          msgEl.innerText = (r && r.message) || '拒收失败';
+          btn.disabled = false;
+          btn.innerText = '确认拒收';
+          return;
+        }
+        mask.remove();
+        alert(r.message || '已拒收');
+        await load();
+        loadStats();
+      } catch (e) {
+        msgEl.innerText = '拒收失败：' + (e.message || e);
+        btn.disabled = false;
+        btn.innerText = '确认拒收';
+      }
+    };
+  }
+
+  function sheet(html) {
+    const mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = `<div class="sheet">${html}</div>`;
+    $('modal-root').appendChild(mask);
+    mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
+    return mask;
+  }
+
+  async function pickDock(wh) {
+    let docks = [];
+    try {
+      const { data, error } = await sb.rpc('receiver_docks', { p_token: token });
+      if (!error) docks = (data || []).filter(d => !wh || d.warehouse_code === wh);
+    } catch (e) {}
+
+    const busy = new Set(rows.filter(v => v.queue_status === 'calling' && (!wh || v.warehouse_code === wh))
+      .map(v => v.assigned_dock).filter(Boolean));
+
+    return new Promise((resolve) => {
+      const mask = sheet(`
+        <h3>选择码头</h3>
+        ${docks.map(d => {
+          const used = busy.has(d.dock_name);
+          return `<button class="opt ${used ? '' : 'primary'}" data-dock="${esc(d.dock_name)}" ${used ? 'disabled' : ''}>
+            ${esc(d.dock_name)}${d.temp_layer ? ' · ' + esc(d.temp_layer) : ''}${used ? '（占用中）' : ''}
+          </button>`;
+        }).join('') || '<p style="color:#94a3b8;font-size:14px;">该仓库还没有配置码头，可手动输入</p>'}
+        <input id="dk-custom" placeholder="或手动输入码头名称" />
+        <button class="opt primary" id="dk-ok">确认输入</button>
+        <button class="cancel" id="dk-cancel">取消</button>
+      `);
+
+      const done = (v) => { mask.remove(); resolve(v); };
+      mask.querySelectorAll('[data-dock]').forEach(b => { b.onclick = () => done(b.dataset.dock); });
+      mask.querySelector('#dk-cancel').onclick = () => done(null);
+      mask.querySelector('#dk-ok').onclick = () => {
+        const v = mask.querySelector('#dk-custom').value.trim();
+        if (v) done(v);
+      };
+    });
+  }
+
+  async function pushNext() {
+    try {
+      const { data, error } = await sb.rpc('receiver_next', { p_token: token });
+      if (error) throw error;
+      const r = (data || [])[0];
+      if (!r) return;
+
+      const typeText = r.display_type ? `[${r.display_type}] ` : '';
+      if (!confirm(`系统推送下一辆：${typeText}${r.appointment_code}\n${r.vendor_names || ''} · ${r.boxes || 0} 箱\n请选择码头`)) return;
+      const dock = await pickDock(r.warehouse_code);
+      if (!dock) return;
+
+      const call = await rpcOne('receiver_call', { p_token: token, p_code: r.appointment_code, p_dock: dock });
+      if (!call || !call.ok) return alert((call && call.message) || '推送叫车失败');
+      await load();
+    } catch (e) {
+      alert('系统推送失败：' + (e.message || e));
+    }
+  }
+
+  function openNextCall() {
+    const waiting = rows.filter(v => v.queue_status !== 'calling')
+      .sort((a, b) => new Date(a.check_in_time || 0) - new Date(b.check_in_time || 0));
+
+    const mask = sheet(`
+      <h3>选择下一辆叫车</h3>
+      ${waiting.map((v, i) => `<button class="opt primary" data-next="${esc(v.appointment_code)}" data-wh="${esc(v.warehouse_code || '')}">
+        第 ${i + 1} 位 · ${esc(v.appointment_code)}${typeTag(v.display_type)} · ${esc(v.vendor_name || '-')} · ${v.boxes} 箱
+      </button>`).join('') || '<p style="color:#94a3b8;font-size:14px;">暂无等待车辆</p>'}
+      <button class="cancel" id="next-cancel">关闭</button>
+    `);
+
+    mask.querySelector('#next-cancel').onclick = () => mask.remove();
+    mask.querySelectorAll('[data-next]').forEach(b => {
+      b.onclick = async () => {
+        mask.remove();
+        await callVehicle(b.dataset.next, b.dataset.wh);
+      };
+    });
+  }
+
+  async function openMerge() {
+    const list = rows.filter(v => v.queue_status === 'waiting' || v.queue_status === 'calling');
+    if (!list.length) return alert('当前没有可合并的车辆');
+
+    let docks = [];
+    try {
+      const { data } = await sb.rpc('receiver_docks', { p_token: token });
+      docks = data || [];
+    } catch (e) {}
+
+    const mask = sheet(`
+      <h3>合并收货</h3>
+      <label style="font-size:13px;color:#64748b;">选择码头</label>
+      <select id="mg-dock">
+        ${docks.map(d => `<option value="${esc(d.dock_name)}">${esc(d.dock_name)}${d.temp_layer ? ' · ' + esc(d.temp_layer) : ''}</option>`).join('')}
+        <option value="__custom">手动输入码头…</option>
+      </select>
+      <input id="mg-custom" placeholder="手动输入码头名称" style="display:none;" />
+      <div style="margin:10px 0 6px;font-size:13px;color:#64748b;">勾选要合并的预约码（可多选）</div>
+      ${list.map(v => {
+        const ownerId = v.call_receiver_id;
+        const mine = !ownerId || !(me && me.receiver_id) || String(ownerId) === String(me.receiver_id);
+        return `<label class="opt" ${mine ? '' : 'style="opacity:.5;"'}>
+          <input type="checkbox" class="mg-code" value="${esc(v.appointment_code)}" ${mine ? '' : 'disabled'} />
+          <span>${esc(v.appointment_code)}${typeTag(v.display_type)} · ${esc(v.vendor_name || '-')} · ${v.boxes} 箱 · ${v.queue_status === 'calling' ? '卸货中' : '等待中'}${mine ? '' : '（由 ' + esc(v.call_receiver_name || '他人') + ' 叫车，不可合并）'}</span>
+        </label>`;
+      }).join('')}
+      <button class="opt primary" id="mg-ok">确认合并收货</button>
+      <button class="cancel" id="mg-cancel">取消</button>
+    `);
+
+    const sel = mask.querySelector('#mg-dock');
+    const custom = mask.querySelector('#mg-custom');
+    const syncCustom = () => { custom.style.display = sel.value === '__custom' ? 'block' : 'none'; };
+    sel.onchange = syncCustom;
+    syncCustom();
+
+    mask.querySelector('#mg-cancel').onclick = () => mask.remove();
+
+    mask.querySelector('#mg-ok').onclick = async () => {
+      const dock = sel.value === '__custom' ? custom.value.trim() : sel.value;
+      if (!dock) return alert('请选择或输入码头');
+      const codes = Array.from(mask.querySelectorAll('.mg-code:checked')).map(x => x.value);
+      if (!codes.length) return alert('请至少勾选一个预约码');
+
+      const btn = mask.querySelector('#mg-ok');
+      btn.disabled = true;
+      btn.innerText = '提交中...';
+      try {
+        const r = await rpcOne('receiver_merge_finish', { p_token: token, p_codes: codes, p_dock: dock });
+        if (!r || !r.ok) {
+          alert((r && r.message) || '合并收货失败');
+          btn.disabled = false;
+          btn.innerText = '确认合并收货';
+          return;
+        }
+        mask.remove();
+        alert(r.message);
+        await load();
+        loadStats();
+      } catch (e) {
+        alert('合并收货失败：' + (e.message || e));
+        btn.disabled = false;
+        btn.innerText = '确认合并收货';
+      }
+    };
+  }
+
+  boot();
+})();
+</script>
 </body>
 </html>

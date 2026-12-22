@@ -3,6 +3,9 @@
 
 import { supabase } from './supabase.js'
 
+// 维护模式：仅关闭账号登录并踢出现有会话；司机签到/收货/看板不受影响
+supabase.auth.signOut({ scope: 'global' }).catch(() => {})
+
 const SUPABASE_URL = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent)
   ? 'https://api.mahui.pw'
   : 'https://gpjdzgakvqhnpykuqbfr.supabase.co'

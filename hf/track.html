@@ -2,36 +2,652 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta http-equiv="Cache-Control" content="no-store">
-<title>系统维护中</title>
+<title>合肥冷链仓 · 排队进度</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; font-family:-apple-system,"Microsoft YaHei",sans-serif; background:#f5f6fa; color:#333; display:flex; align-items:center; justify-content:center; padding:20px; }
-  .card { background:#fff; border-radius:12px; padding:28px 24px; box-shadow:0 10px 30px rgba(0,0,0,.08); max-width:460px; width:100%; text-align:center; }
-  .logo { max-height:52px; width:auto; margin-bottom:14px; }
-  h1 { font-size:24px; margin:8px 0 10px; }
-  p { color:#555; line-height:1.7; margin:0 0 16px; font-size:14px; }
-  .box { background:#f6ffed; border:1px solid #b7eb8f; border-radius:8px; padding:12px 14px; text-align:left; margin-bottom:16px; font-size:13px; line-height:1.8; }
-  .box a { color:#cf1322; font-weight:bold; text-decoration:none; }
-  .pwd { color:#cf1322; font-weight:bold; }
-  .tiny { color:#888; font-size:12px; margin-top:6px; }
-  .btn { display:block; width:100%; background:#e60012; color:#fff; text-decoration:none; padding:13px 0; border-radius:8px; font-size:16px; font-weight:bold; }
-  .badge { display:inline-block; background:#fff2f0; color:#cf1322; border:1px solid #ffccc7; border-radius:999px; padding:4px 12px; font-size:12px; margin-bottom:12px; }
+  body { margin: 0; background: #0f172a; color: #fff; font-family: -apple-system, sans-serif; display: flex; flex-direction: column; height: 100vh; text-align: center; transition: background 0.3s; }
+  .container { padding: 20px; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .card { background: rgba(255,255,255,0.1); border-radius: 16px; padding: 24px; margin-bottom: 20px; }
+  .title { font-size: 16px; color: #94a3b8; margin-bottom: 10px; }
+  .value { font-size: 32px; font-weight: bold; color: #38bdf8; }
+  .status-box { font-size: 24px; font-weight: bold; margin-top: 20px; color: #fbbf24; }
+  .btn-active { background: #1677ff; color: #fff; border: none; padding: 16px; border-radius: 8px; font-size: 18px; width: 100%; margin-top: 20px; }
+  .brand-logo { display: inline-flex; align-items: center; }
+  .brand-logo img { height: 26px; width: auto; display: block; }
+  .footer { font-size: 12px; color: #64748b; margin-top: 16px; display: flex; justify-content: center; gap: 16px; }
+  .footer a { color: #38bdf8; text-decoration: none; }
+
+  /* 叫车闪烁强提醒特效 */
+  @keyframes flashBg { 0% { background: #dc2626; } 50% { background: #7f1d1d; } 100% { background: #dc2626; } }
+  .calling-mode { animation: flashBg 0.8s infinite; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; height: 100vh; padding: 20px; }
+  .calling-text { font-size: 40px; font-weight: bold; color: #fff; text-shadow: 0 4px 10px rgba(0,0,0,0.5); line-height: 1.5; white-space: nowrap; width: 100%; }
+  .calling-mode > div { max-width: 100%; }
+
+  /* 司机确认后的简洁确认页 */
+  .acked-mode { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; height: 100vh; padding: 24px; background: #0f172a; text-align: center; }
+  .acked-check { font-size: 64px; line-height: 1; margin-bottom: 10px; }
+  .acked-title { font-size: 22px; color: #4ade80; font-weight: bold; letter-spacing: 4px; margin-bottom: 30px; }
+  .acked-dock { font-size: 64px; font-weight: bold; color: #4ade80; line-height: 1; }
+  .acked-dock small { font-size: 22px; color: #86efac; font-weight: normal; margin-left: 6px; }
+  .acked-wh { font-size: 20px; color: #e2e8f0; margin-top: 14px; }
+  .acked-code { font-size: 16px; color: #94a3b8; margin-top: 18px; }
+  .acked-code b { color: #fff; font-size: 18px; }
+  .acked-time { font-size: 14px; color: #64748b; margin-top: 8px; }
+  .acked-back { margin-top: 32px; padding: 14px 28px; border: none; border-radius: 12px; background: #1677ff; color: #fff; font-size: 18px; width: 100%; max-width: 320px; }
 </style>
+<!-- 本地打包，避免手机网络加载 CDN 失败导致页面卡住 -->
+<script src="../supabase-js.js"></script>
 </head>
 <body>
+
+<div class="container" id="main-content">
+  <h1 style="font-size: 28px; margin-bottom: 30px; display:flex; align-items:center; justify-content:center; gap:10px;"><span class="brand-logo"><img src="../logo-rtmart.png?v=20261212e" alt="大润发"></span><span>仓库排队进度</span></h1>
+
   <div class="card">
-    <img class="logo" src="../logo-rtmart.png" alt="大润发">
-    <div class="badge">系统维护</div>
-    <h1>系统维护中</h1>
-    <p>老系统已停止使用，请前往新系统登录。</p>
-    <div class="box">
-      <div>新系统地址：<a href="https://ma-wms.mahui.pw">https://ma-wms.mahui.pw</a></div>
-      <div>统一初始密码：<span class="pwd">Aa@888888</span></div>
-      <div class="tiny">首次登录请按页面提示修改密码；登录账号与老系统一致。</div>
-    </div>
-    <a class="btn" href="https://ma-wms.mahui.pw">立即进入新系统</a>
+    <div class="title">预约单号</div>
+    <div class="value" id="disp-code">--</div>
   </div>
+
+  <div class="card">
+    <div class="title">厂商 / 本车货量</div>
+    <div style="font-size: 18px; font-weight: bold;" id="disp-vendor">--</div>
+    <div style="font-size: 18px; margin-top: 5px;" id="disp-boxes">-- 箱（本车合计）</div>
+  </div>
+
+  <div class="card">
+    <div class="title">前方排队车辆</div>
+    <div class="value" id="disp-ahead" style="color: #f87171;">-- 辆</div>
+  </div>
+
+  <div class="status-box" id="disp-status">正在获取状态...</div>
+
+  <div class="footer">
+    <span id="disp-updated">--</span>
+    <a href="./track.html">我的排队</a>
+    <a href="javascript:location.reload()">刷新页面</a>
+  </div>
+</div>
+
+<!-- 全屏叫车弹窗 -->
+<div class="calling-mode" id="calling-screen" style="display: none;">
+  <div id="disp-call-wh" style="font-size:22px; color:#fde047; font-weight:bold; margin-bottom:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;">--</div>
+  <div style="font-size: 60px; margin-bottom: 10px;">📢</div>
+  <div class="calling-text">请前往</div>
+  <div class="calling-text" id="disp-dock" style="color: #fde047; font-size: 56px; margin: 20px 0;">--</div>
+  <div class="calling-text" style="font-size: 32px;">卸货！</div>
+  <div style="font-size: 18px; color:#fff; margin-top: 10px; white-space:nowrap;">预约码 <b id="disp-call-code">--</b></div>
+  <button id="btn-ack" style="margin-top: 28px; padding: 16px 30px; border: none; border-radius: 12px; background: #fff; color: #b91c1c; font-size: 20px; font-weight: bold;">✅ 已收到，前往码头</button>
+</div>
+
+<!-- 司机确认后的简洁确认页 -->
+<div class="acked-mode" id="acked-screen" style="display:none;">
+  <div class="acked-check">✅</div>
+  <div class="acked-title">已确认</div>
+  <div class="acked-dock"><span id="acked-dock">--</span><small>号码头</small></div>
+  <div class="acked-wh" id="acked-wh">--</div>
+  <div class="acked-code">预约码 <b id="acked-code">--</b></div>
+  <div class="acked-time" id="acked-time"></div>
+  <button class="acked-back" id="acked-back">返回我的排队</button>
+</div>
+
+<!-- 司机免扫码：姓名 + 手机号查看名下预约 -->
+<div class="container" id="phone-view" style="display:none;">
+  <div id="drv-main" style="display:none;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+      <a href="javascript:void(0)" id="drv-back" style="color:#38bdf8;font-size:15px;text-decoration:none;">← 返回</a>
+      <a href="javascript:void(0)" id="drv-exit" style="color:#fca5a5;font-size:15px;text-decoration:none;">退出</a>
+    </div>
+    <h1 style="font-size: 26px; margin-bottom: 20px; display:flex; align-items:center; justify-content:center; gap:10px;"><span class="brand-logo"><img src="../logo-rtmart.png?v=20261212e" alt="大润发"></span><span>我的排队</span></h1>
+    <button class="btn-active" id="drv-voice" style="margin-top:0;margin-bottom:14px;">🔊 开启叫车语音提醒</button>
+    <div id="drv-list"></div>
+    <div class="footer" style="position:static;margin-top:16px;">
+      <span id="drv-updated">--</span>
+      <span id="drv-who"></span>
+    </div>
+  </div>
+
+  <div id="drv-login">
+    <h1 style="font-size: 26px; margin-bottom: 20px; display:flex; align-items:center; justify-content:center; gap:10px;"><span class="brand-logo"><img src="../logo-rtmart.png?v=20261212e" alt="大润发"></span><span>我的排队</span></h1>
+    <div class="card">
+      <div class="title">绑定司机</div>
+      <p style="font-size:13px;color:#94a3b8;margin:6px 0 12px;line-height:1.6;">输入姓名和手机号，绑定后再次打开免扫码，直接查看名下预约和排队状态。</p>
+      <input id="drv-name" placeholder="司机姓名"
+        style="width:100%;padding:12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:16px;margin-bottom:10px;" />
+      <input id="drv-phone" inputmode="numeric" placeholder="司机手机号"
+        style="width:100%;padding:12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:16px;margin-bottom:10px;" />
+      <button class="btn-active" id="drv-bind" style="margin-top:0;">进入我的排队</button>
+      <div id="drv-msg" style="font-size:13px;color:#fbbf24;margin-top:10px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const statusEl = () => document.getElementById('disp-status');
+
+  if (!window.supabase || !window.supabase.createClient) {
+    statusEl().innerText = '❌ 排队组件加载失败，请检查网络后刷新页面';
+    statusEl().style.color = '#f87171';
+    return;
+  }
+
+  const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent)
+  const SUPABASE_PROXY = 'https://api.mahui.pw'
+  const SUPABASE_DIRECT = 'https://gpjdzgakvqhnpykuqbfr.supabase.co'
+  const SUPABASE_URL = IS_MOBILE ? SUPABASE_PROXY : SUPABASE_DIRECT
+  const SUPABASE_KEY = 'sb_publishable_vUAhYoF1D51WyWlPnLzSlA_JDBODtaW';
+
+  async function apiFetch(input, init = {}) {
+    const url = typeof input === 'string' ? input : (input && input.url) || ''
+    if (!IS_MOBILE || !url.startsWith(SUPABASE_PROXY)) return fetch(input, init)
+
+    const directUrl = SUPABASE_DIRECT + url.slice(SUPABASE_PROXY.length)
+    const ctrl = new AbortController()
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort() }, 5000)
+    if (init.signal) init.signal.addEventListener('abort', () => ctrl.abort(), { once: true })
+
+    try {
+      const res = await fetch(input, { ...init, signal: ctrl.signal })
+      clearTimeout(timer)
+      if (res.status === 502 || res.status === 504) throw new Error('网关错误')
+      return res
+    } catch (e) {
+      clearTimeout(timer)
+      if (!timedOut && init.signal && init.signal.aborted) throw e
+      console.warn('代理请求失败，切换直连：' + (e.message || e))
+      return fetch(directUrl, init)
+    }
+  }
+
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: apiFetch } });
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const code = (urlParams.get('code') || '').trim();
+  let isVoiceEnabled = false;
+  let isCalling = false;
+  let isDone = false;
+  let acked = false;
+  let ackedAt = '';
+  let timer = null;
+  let callRepeatTimer = null;
+  let isPhoneCalling = false;
+  let phoneCallCode = '';
+
+  function vibrateCall() {
+    try { if (navigator.vibrate) navigator.vibrate([1200, 600, 1200, 600, 1200]); } catch (e) {}
+  }
+
+  async function keepAwake() {
+    try {
+      if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) keepAwake();
+  });
+
+  function startCallRepeat(fn) {
+    stopCallRepeat();
+    callRepeatTimer = setInterval(fn, 25000);
+  }
+  function stopCallRepeat() {
+    if (callRepeatTimer) { clearInterval(callRepeatTimer); callRepeatTimer = null; }
+  }
+
+  if (!code) {
+    document.getElementById('main-content').style.display = 'none';
+    document.getElementById('phone-view').style.display = 'block';
+    initPhoneView();
+    return;
+  }
+
+  document.getElementById('disp-code').innerText = code;
+  try { acked = localStorage.getItem('dock_ack_' + code) === '1' } catch (e) {}
+
+  // 微信/iOS 必须用户手势解锁音频
+  const btn = document.createElement('button');
+  btn.className = 'btn-active';
+  btn.innerText = '🔊 点击开启语音播报';
+  btn.onclick = () => {
+    isVoiceEnabled = true;
+    btn.remove();
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {})
+    }
+    keepAwake();
+    speak('语音已激活，正在为您排队');
+  };
+  document.getElementById('main-content').appendChild(btn);
+
+  const voiceNote = document.createElement('div');
+  voiceNote.style.cssText = 'font-size:12px;color:#64748b;margin-top:10px;line-height:1.6;';
+  voiceNote.innerText = '请保持页面前台；允许通知后，叫车时可在后台弹出提醒';
+  document.getElementById('main-content').appendChild(voiceNote);
+
+  function speak(text) {
+    if (!('speechSynthesis' in window) || !isVoiceEnabled) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-CN';
+    u.rate = 0.9;
+    window.speechSynthesis.speak(u);
+  }
+
+  function speakCall(info) {
+    const wh = info.warehouse_name || '';
+    const dock = info.assigned_dock || '';
+    speak(`您已被${wh}叫到${dock}，预约码${code}，请尽快到仓。`);
+  }
+
+  function notify(title, body) {
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const n = new Notification(title, { body, tag: code, requireInteraction: true })
+        n.onclick = () => { try { window.focus() } catch (e) {} ; n.close() }
+      }
+    } catch (e) { /* 微信等环境不支持系统通知 */ }
+  }
+
+  function applyAcked() {
+    acked = true
+    stopCallRepeat()
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel() } catch (e) {}
+    const cs = document.getElementById('calling-screen')
+    if (cs) cs.style.display = 'none'
+
+    const dock = (document.getElementById('disp-dock').innerText || '--').trim()
+    const wh = (document.getElementById('disp-call-wh').innerText || '').trim()
+    const code = (document.getElementById('disp-call-code').innerText || '').trim()
+
+    const as = document.getElementById('acked-screen')
+    if (!as) return
+    document.getElementById('acked-dock').innerText = dock
+    document.getElementById('acked-wh').innerText = wh
+    document.getElementById('acked-code').innerText = code
+    if (!ackedAt) ackedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+    document.getElementById('acked-time').innerText = '确认时间 ' + ackedAt
+    as.style.display = 'flex'
+    document.title = '✅ 已确认 · ' + dock + ' 号码头'
+  }
+
+  function hideAcked() {
+    const as = document.getElementById('acked-screen')
+    if (as) as.style.display = 'none'
+    ackedAt = ''
+  }
+
+  function markUpdated() {
+    const el = document.getElementById('disp-updated');
+    if (el) el.innerText = '更新于 ' + new Date().toLocaleTimeString();
+  }
+
+  function getLocation() {    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) return reject(new Error('当前浏览器不支持定位'));
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        (err) => reject(new Error('定位失败：' + (err.message || '请允许定位权限'))),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
+  }
+
+  function initPhoneView() {
+    const KEY_PHONE = 'dock_driver_phone';
+    const KEY_NAME = 'dock_driver_name';
+    const nameEl = document.getElementById('drv-name');
+    const phoneEl = document.getElementById('drv-phone');
+    const msgEl = document.getElementById('drv-msg');
+    const listEl = document.getElementById('drv-list');
+    const loginEl = document.getElementById('drv-login');
+    const mainEl = document.getElementById('drv-main');
+    let name = localStorage.getItem(KEY_NAME) || '';
+    let phone = localStorage.getItem(KEY_PHONE) || '';
+    let refreshTimer = null;
+
+    const statusText = { pending: '⏳ 待签到', waiting: '🚚 排队中', calling: '📢 已叫车', rejected: '❌ 已拒收', done: '✅ 已完成' };
+
+    function stopTimer() {
+      if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+    }
+
+    function showLogin() {
+      stopTimer();
+      loginEl.style.display = 'block';
+      mainEl.style.display = 'none';
+      nameEl.value = name;
+      phoneEl.value = phone;
+      msgEl.innerText = '';
+    }
+
+    function showMain() {
+      loginEl.style.display = 'none';
+      mainEl.style.display = 'block';
+      document.getElementById('drv-who').innerText = name + ' · ' + phone;
+      load();
+      stopTimer();
+      refreshTimer = setInterval(load, 5000);
+    }
+
+    function speakPhone(row) {
+      if (!('speechSynthesis' in window) || !isVoiceEnabled) return;
+      const u = new SpeechSynthesisUtterance(`您已被${row.warehouse_name || row.warehouse_code || ''}叫到${row.assigned_dock || ''}，预约码${row.appointment_code}，请尽快到仓。`);
+      u.lang = 'zh-CN';
+      u.rate = 0.9;
+      window.speechSynthesis.speak(u);
+    }
+
+    function showPhoneCall(row) {
+      phoneCallCode = row.appointment_code;
+      isPhoneCalling = true;
+      acked = false;
+      ackedAt = '';
+      hideAcked();
+      document.getElementById('disp-call-wh').innerText = row.warehouse_name || row.warehouse_code || '';
+      document.getElementById('disp-dock').innerText = row.assigned_dock || '--';
+      document.getElementById('disp-call-code').innerText = row.appointment_code || '';
+      document.getElementById('phone-view').style.display = 'none';
+      document.getElementById('calling-screen').style.display = 'flex';
+      const ackBtn = document.getElementById('btn-ack');
+      if (ackBtn) {
+        ackBtn.style.display = '';
+        ackBtn.disabled = false;
+        ackBtn.innerText = '✅ 已收到，前往码头';
+      }
+      document.title = '📢 请前往 ' + (row.assigned_dock || '') + ' 卸货';
+      vibrateCall();
+      speakPhone(row);
+      if (document.hidden) notify('仓库叫车', (row.warehouse_name || '') + ' ' + (row.assigned_dock || '') + '，预约码 ' + row.appointment_code);
+      startCallRepeat(() => {
+        if (!isPhoneCalling) return;
+        vibrateCall();
+        speakPhone(row);
+      });
+    }
+
+    function hidePhoneCall() {
+      isPhoneCalling = false;
+      stopCallRepeat();
+      hideAcked();
+      document.getElementById('calling-screen').style.display = 'none';
+      document.getElementById('phone-view').style.display = 'block';
+      document.title = '排队进度';
+    }
+
+    async function load() {
+      if (!phone || !name) return;
+      const { data, error } = await supabase.rpc('driver_appointments', { p_phone: phone, p_name: name });
+      if (error) {
+        listEl.innerHTML = '<div class="card" style="text-align:center;color:#f87171;">加载失败：' + error.message + '</div>';
+        return;
+      }
+      document.getElementById('drv-updated').innerText = '更新于 ' + new Date().toLocaleTimeString();
+
+      const rows = data || [];
+      if (!rows.length) {
+        listEl.innerHTML = '<div class="card" style="text-align:center;color:#94a3b8;">未找到该姓名和手机号的预约，请核对或扫预约码</div>';
+        return;
+      }
+
+      listEl.innerHTML = rows.map(r => `
+        <a class="card" href="?code=${encodeURIComponent(r.appointment_code)}" style="display:block;text-decoration:none;color:#fff;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span style="font-size:22px;font-weight:bold;color:#38bdf8;">${r.appointment_code}</span>
+            <span style="font-size:13px;color:#fbbf24;">${statusText[r.status] || r.status}</span>
+          </div>
+          <div style="font-size:13px;color:#94a3b8;margin-top:8px;line-height:1.7;">
+            ${r.arrival_date || ''} ${r.slot || ''} · ${r.boxes || 0} 箱<br>
+            ${r.warehouse_name || r.warehouse_code || ''} · ${r.vendor_names || ''}${r.assigned_dock ? ' · ' + r.assigned_dock : ''}
+          </div>
+        </a>`).join('');
+
+      const callRow = rows.find(r => r.status === 'calling');
+      if (callRow) {
+        if (!isPhoneCalling) showPhoneCall(callRow);
+      } else if (isPhoneCalling) {
+        hidePhoneCall();
+      }
+    }
+
+    function bind() {
+      const n = nameEl.value.trim();
+      const p = phoneEl.value.trim();
+      if (!n) { msgEl.innerText = '请输入司机姓名'; return; }
+      if (p.length < 6) { msgEl.innerText = '请输入正确的手机号'; return; }
+      name = n;
+      phone = p;
+      localStorage.setItem(KEY_NAME, n);
+      localStorage.setItem(KEY_PHONE, p);
+      showMain();
+    }
+
+    document.getElementById('drv-bind').onclick = bind;
+    const voiceBtn = document.getElementById('drv-voice');
+    if (voiceBtn) voiceBtn.onclick = () => {
+      isVoiceEnabled = true;
+      voiceBtn.remove();
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+      keepAwake();
+      speak('语音提醒已开启，叫车时会播报并震动');
+    };
+    document.getElementById('btn-ack').onclick = async () => {
+      if (!phoneCallCode) return;
+      const ackBtn = document.getElementById('btn-ack');
+      ackBtn.disabled = true;
+      ackBtn.innerText = '确认中...';
+      try {
+        const { data, error } = await supabase.rpc('driver_ack', { p_code: phoneCallCode });
+        if (error) throw error;
+        const r = Array.isArray(data) ? data[0] : data;
+        if (!r || !r.ok) {
+          alert((r && r.message) || '确认失败');
+          ackBtn.disabled = false;
+          ackBtn.innerText = '✅ 已收到，前往码头';
+          return;
+        }
+        stopCallRepeat();
+        applyAcked();
+      } catch (e) {
+        alert('确认失败：' + (e.message || e));
+        ackBtn.disabled = false;
+        ackBtn.innerText = '✅ 已收到，前往码头';
+      }
+    };
+    document.getElementById('drv-back').onclick = () => showLogin();
+    document.getElementById('drv-exit').onclick = () => {
+      localStorage.removeItem(KEY_NAME);
+      localStorage.removeItem(KEY_PHONE);
+      name = '';
+      phone = '';
+      nameEl.value = '';
+      phoneEl.value = '';
+      listEl.innerHTML = '';
+      showLogin();
+      nameEl.focus();
+    };
+
+    if (name && phone) showMain();
+    else showLogin();
+  }
+
+  function ensureCheckinButton() {
+    if (document.getElementById('btn-self-checkin')) return;
+    const b = document.createElement('button');
+    b.id = 'btn-self-checkin';
+    b.className = 'btn-active';
+    b.style.background = '#16a34a';
+    b.innerText = '✅ 我已到仓，签到';
+    b.onclick = async () => {
+      b.disabled = true;
+      b.innerText = '定位中...';
+      let pos;
+      try {
+        pos = await getLocation();
+      } catch (e) {
+        alert(e.message || '定位失败，请开启手机定位后重试');
+        b.disabled = false;
+        b.innerText = '✅ 我已到仓，签到';
+        return;
+      }
+      b.innerText = '签到中...';
+      try {
+        const { data, error } = await supabase.rpc('driver_check_in', { p_code: code, p_lat: pos.lat, p_lng: pos.lng });
+        if (error) throw error;
+        const r = Array.isArray(data) ? data[0] : data;
+        if (!r || !r.ok) {
+          alert((r && r.message) || '签到失败');
+          b.disabled = false;
+          b.innerText = '✅ 我已到仓，签到';
+          return;
+        }
+        alert(r.message);
+        b.remove();
+        checkStatus();
+      } catch (e) {
+        alert('签到失败：' + (e.message || e));
+        b.disabled = false;
+        b.innerText = '✅ 我已到仓，签到';
+      }
+    };
+    document.getElementById('main-content').appendChild(b);
+  }
+
+  function removeCheckinButton() {
+    const b = document.getElementById('btn-self-checkin');
+    if (b) b.remove();
+  }
+
+  async function checkStatus() {
+    if (isDone) return;
+    let res;
+    try {
+      res = await supabase.rpc('get_queue_status', { p_code: code });
+    } catch (e) {
+      statusEl().innerText = '⚠️ 网络异常，正在重试...';
+      return;
+    }
+
+    const { data, error } = res;
+    if (error) {
+      statusEl().innerText = '⚠️ 连接失败：' + (error.message || '未知错误');
+      statusEl().style.color = '#f87171';
+      return;
+    }
+    if (!data || data.length === 0) {
+      statusEl().innerText = '❌ 预约码不存在或已失效';
+      statusEl().style.color = '#f87171';
+      return;
+    }
+
+    const info = data[0];
+    document.getElementById('disp-vendor').innerText = info.vendor_name || '--';
+    document.getElementById('disp-boxes').innerText = `${info.total_boxes || 0} 箱（本车合计）`;
+    statusEl().style.color = '#fbbf24';
+    markUpdated();
+
+    if (info.queue_status === 'pending') {
+      ensureCheckinButton();
+      statusEl().innerText = '⏳ 待签到';
+      document.getElementById('disp-ahead').innerText = '-- 辆';
+    } else if (info.queue_status === 'waiting') {
+      removeCheckinButton();
+      const ahead = Number(info.cars_ahead || 0);
+      statusEl().innerText = '🚚 已签到，排队中';
+      document.getElementById('disp-ahead').innerText = ahead > 0 ? `${ahead} 辆` : '即将轮到您';
+    } else if (info.queue_status === 'calling') {
+      removeCheckinButton();
+      document.getElementById('disp-dock').innerText = info.assigned_dock || '--';
+      document.getElementById('disp-call-wh').innerText = info.warehouse_name || '';
+      document.getElementById('disp-call-code').innerText = code;
+      if (!isCalling) {
+        isCalling = true;
+        document.getElementById('main-content').style.display = 'none';
+        document.getElementById('calling-screen').style.display = 'flex';
+        document.title = '📢 请前往' + (info.assigned_dock || '') + ' 卸货';
+        if (acked) {
+          applyAcked();
+        } else {
+          if (document.hidden) notify('仓库叫车', (info.warehouse_name || '') + ' ' + (info.assigned_dock || '') + '，预约码 ' + code);
+          vibrateCall();
+          speakCall(info);
+          startCallRepeat(() => {
+            if (acked) return;
+            vibrateCall();
+            speakCall(info);
+          });
+        }
+      }
+    } else if (info.queue_status === 'rejected') {
+      removeCheckinButton();
+      isCalling = false;
+      stopCallRepeat();
+      if (timer) clearInterval(timer);
+      hideAcked();
+      document.getElementById('calling-screen').style.display = 'none';
+      document.getElementById('main-content').style.display = 'flex';
+      statusEl().innerText = '❌ 货物已拒收，请联系厂商处理';
+      statusEl().style.color = '#f87171';
+      document.getElementById('disp-ahead').innerText = '-- 辆';
+      document.title = '已拒收';
+      speak('货物已拒收，请联系厂商');
+    } else if (info.queue_status === 'done') {
+      removeCheckinButton();
+      document.title = '✅ 已完成';
+      isDone = true;
+      isCalling = false;
+      stopCallRepeat();
+      if (timer) clearInterval(timer);
+      hideAcked();
+      document.getElementById('calling-screen').style.display = 'none';
+      document.getElementById('main-content').style.display = 'flex';
+      statusEl().innerText = '✅ 已完成卸货，请离场';
+      statusEl().style.color = '#4ade80';
+      document.getElementById('disp-ahead').innerText = '-- 辆';
+      speak('卸货已完成，请离场');
+    }
+  }
+
+  // 司机确认收到叫车
+  document.getElementById('btn-ack').onclick = async () => {
+    const ackBtn = document.getElementById('btn-ack')
+    ackBtn.disabled = true
+    ackBtn.innerText = '确认中...'
+    try {
+      const { data, error } = await supabase.rpc('driver_ack', { p_code: code })
+      if (error) throw error
+      const r = Array.isArray(data) ? data[0] : data
+      if (!r || !r.ok) {
+        alert((r && r.message) || '确认失败')
+        ackBtn.disabled = false
+        ackBtn.innerText = '✅ 已收到，前往码头'
+        return
+      }
+      acked = true
+      stopCallRepeat()
+      try { localStorage.setItem('dock_ack_' + code, '1') } catch (e) {}
+      applyAcked()
+    } catch (e) {
+      alert('确认失败：' + (e.message || e))
+      ackBtn.disabled = false
+      ackBtn.innerText = '✅ 已收到，前往码头'
+    }
+  }
+
+  document.getElementById('acked-back').onclick = () => {
+    location.href = './track.html'
+  }
+
+  checkStatus();
+  timer = setInterval(checkStatus, 5000);
+
+  try {
+    supabase.channel('queue-' + code)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bill_order', filter: 'appointment_code=eq.' + code }, () => checkStatus())
+      .subscribe()
+  } catch (e) { console.warn('realtime 订阅失败', e) }
+})();
+</script>
 </body>
 </html>

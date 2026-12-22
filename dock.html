@@ -3,35 +3,312 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Cache-Control" content="no-store">
-<title>系统维护中</title>
+<title>码头看板</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; font-family:-apple-system,"Microsoft YaHei",sans-serif; background:#f5f6fa; color:#333; display:flex; align-items:center; justify-content:center; padding:20px; }
-  .card { background:#fff; border-radius:12px; padding:28px 24px; box-shadow:0 10px 30px rgba(0,0,0,.08); max-width:460px; width:100%; text-align:center; }
-  .logo { max-height:52px; width:auto; margin-bottom:14px; }
-  h1 { font-size:24px; margin:8px 0 10px; }
-  p { color:#555; line-height:1.7; margin:0 0 16px; font-size:14px; }
-  .box { background:#f6ffed; border:1px solid #b7eb8f; border-radius:8px; padding:12px 14px; text-align:left; margin-bottom:16px; font-size:13px; line-height:1.8; }
-  .box a { color:#cf1322; font-weight:bold; text-decoration:none; }
-  .pwd { color:#cf1322; font-weight:bold; }
-  .tiny { color:#888; font-size:12px; margin-top:6px; }
-  .btn { display:block; width:100%; background:#e60012; color:#fff; text-decoration:none; padding:13px 0; border-radius:8px; font-size:16px; font-weight:bold; }
-  .badge { display:inline-block; background:#fff2f0; color:#cf1322; border:1px solid #ffccc7; border-radius:999px; padding:4px 12px; font-size:12px; margin-bottom:12px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; }
+  body {
+    background: #0b1220; color: #e2e8f0;
+    font-family: -apple-system, "Microsoft YaHei", sans-serif;
+    min-height: 100vh; min-height: 100dvh;
+    overflow: hidden;
+    padding: 0;
+  }
+  #board {
+    width: 100%;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(12px, 1.3vw, 32px) clamp(14px, 1.5vw, 36px) clamp(20px, 2vh, 40px);
+    transform-origin: top left;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: clamp(10px, 1vw, 24px); flex-wrap: wrap;
+    margin-bottom: clamp(10px, 1.2vh, 24px);
+  }
+  h1 { font-size: clamp(28px, 2.4vw, 60px); letter-spacing: .06em; }
+  .clock { font-size: clamp(24px, 1.9vw, 46px); color: #38bdf8; font-variant-numeric: tabular-nums; }
+  .stats { display: flex; align-items: baseline; flex-wrap: wrap; gap: clamp(8px, .7vw, 16px); font-size: clamp(14px, .95vw, 22px); color: #94a3b8; }
+  .stats b { color: #fbbf24; font-size: clamp(20px, 1.35vw, 34px); margin: 0 4px; }
+  .board-logo {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+  }
+  .board-logo img { height: clamp(26px, 2.8vw, 58px); width: auto; display: block; }
+  .dock-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: clamp(4px, .5vw, 10px); }
+  .dock-top .name { margin-bottom: 0; }
+  .dock-ack {
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+    background: rgba(74, 222, 128, .12); border: 1px solid rgba(74, 222, 128, .35);
+    color: #4ade80; font-size: clamp(11px, .7vw, 16px); font-weight: bold;
+    padding: clamp(2px, .25vw, 5px) clamp(6px, .5vw, 10px); border-radius: 999px;
+  }
+  .fs-btn {
+    background: #111c2e; color: #38bdf8; border: 1px solid #334155;
+    border-radius: 10px; cursor: pointer; font-family: inherit; font-weight: 600; white-space: nowrap;
+    padding: clamp(7px, .6vw, 12px) clamp(12px, 1vw, 22px);
+    font-size: clamp(14px, .95vw, 22px);
+  }
+  .fs-btn:hover, .fs-btn:focus { outline: 3px solid #38bdf8; outline-offset: 2px; }
+
+  .board-main { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(14px, 1.5vw, 30px); align-items: start; }
+  .col-left, .col-right { min-width: 0; }
+  h2 { font-size: clamp(17px, 1.25vw, 30px); margin: clamp(12px, 1.4vh, 26px) 0 clamp(8px, .8vh, 14px); color: #94a3b8; letter-spacing: .06em; }
+  .board-main h2:first-child { margin-top: 0; }
+
+  .docks { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(230px, 15vw, 380px), 1fr)); gap: clamp(10px, 1vw, 20px); }
+  .dock { position: relative; background: #111c2e; border: 1px solid #1e293b; border-radius: clamp(10px, .8vw, 18px); padding: clamp(12px, 1.1vw, 24px); padding-bottom: clamp(30px, 2.6vh, 48px); min-height: clamp(110px, 13vh, 220px); }
+.dock-type { position: absolute; right: clamp(8px, .8vw, 16px); bottom: clamp(6px, .6vh, 12px); font-size: clamp(11px, .72vw, 17px); font-weight: bold; padding: clamp(2px, .2vw, 4px) clamp(8px, .6vw, 14px); border-radius: 999px; line-height: 1.4; }
+.dock-type.cross { background: rgba(245, 158, 11, .15); border: 1px solid rgba(245, 158, 11, .42); color: #fbbf24; }
+.dock-type.store { background: rgba(56, 189, 248, .12); border: 1px solid rgba(56, 189, 248, .35); color: #38bdf8; }
+  .dock.busy { border-color: #f97316; background: #1f1307; }
+  .dock.busy.late { border-color: #ef4444; background: #1f0b0b; }
+  .late-text { color: #f87171; font-weight: bold; }
+  .dock .name { font-size: clamp(19px, 1.35vw, 32px); font-weight: bold; color: #f97316; margin-bottom: clamp(6px, .6vw, 12px); }
+  .dock .code { font-size: clamp(26px, 1.9vw, 46px); font-weight: bold; color: #fbbf24; letter-spacing: .05em; }
+  .dock .meta { font-size: clamp(14px, 1vw, 23px); color: #cbd5e1; margin-top: clamp(4px, .5vw, 10px); line-height: 1.6; }
+  .dock .meta span { color: #94a3b8; }
+
+  .waiting { background: #111c2e; border: 1px solid #1e293b; border-radius: clamp(10px, .8vw, 18px); overflow: hidden; }
+  .waiting table { width: 100%; border-collapse: collapse; font-size: clamp(15px, 1.05vw, 26px); }
+  .waiting th, .waiting td { padding: clamp(9px, .85vh, 18px) clamp(8px, .7vw, 14px); text-align: left; border-bottom: 1px solid #1e293b; }
+  .waiting th { color: #94a3b8; font-weight: normal; font-size: clamp(12px, .85vw, 20px); }
+  .waiting td.pos { color: #38bdf8; font-weight: bold; font-size: clamp(19px, 1.3vw, 34px); width: clamp(50px, 4vw, 90px); }
+  .waiting td.code { color: #fbbf24; font-weight: bold; }
+  .empty { color: #475569; text-align: center; padding: clamp(18px, 2.2vh, 40px); font-size: clamp(14px, .95vw, 24px); }
+  .free { display: flex; flex-wrap: wrap; gap: clamp(8px, .7vw, 16px); }
+  .chip { background: #052e16; border: 1px solid #166534; color: #4ade80; padding: clamp(8px, .7vw, 16px) clamp(12px, 1vw, 24px); border-radius: 999px; font-size: clamp(15px, 1vw, 25px); }
+  .chip span { color: #64748b; font-size: clamp(11px, .65vw, 16px); margin-left: 4px; }
+  .err { color: #f87171; margin-top: clamp(8px, 1vh, 16px); font-size: clamp(12px, .8vw, 20px); }
+  .updated { position: fixed; right: clamp(12px, 1vw, 28px); bottom: clamp(8px, .8vh, 16px); font-size: clamp(10px, .65vw, 14px); color: #475569; }
+
+  @media (max-width: 1100px) {
+    .board-main { grid-template-columns: 1fr; }
+    #board { min-height: auto; }
+  }
 </style>
+<script src="./supabase-js.js"></script>
 </head>
 <body>
-  <div class="card">
-    <img class="logo" src="./logo-rtmart.png" alt="大润发">
-    <div class="badge">系统维护</div>
-    <h1>系统维护中</h1>
-    <p>老系统已停止使用，请前往新系统登录。</p>
-    <div class="box">
-      <div>新系统地址：<a href="https://ma-wms.mahui.pw">https://ma-wms.mahui.pw</a></div>
-      <div>统一初始密码：<span class="pwd">Aa@888888</span></div>
-      <div class="tiny">首次登录请按页面提示修改密码；登录账号与老系统一致。</div>
+<div id="board">
+<header>
+  <div style="display:flex; align-items:center; gap:clamp(10px,1vw,20px); min-width:0;">
+    <span class="board-logo"><img src="./logo-rtmart.png?v=20261212e" alt="大润发"></span>
+    <div style="min-width:0;">
+      <h1 id="board-title">收货码头看板</h1>
+      <div class="updated" id="updated"></div>
     </div>
-    <a class="btn" href="https://ma-wms.mahui.pw">立即进入新系统</a>
   </div>
+  <div class="stats">卸货中<b id="calling-count">0</b>车 · 空闲<b id="free-count">0</b>个 · 排队<b id="waiting-count">0</b>车</div>
+  <div class="clock" id="clock">--:--:--</div>
+  <button id="btn-fullscreen" class="fs-btn" type="button" autofocus>⛶ 全屏</button>
+</header>
+
+<main class="board-main">
+<section class="col-left">
+<h2>卸货中</h2>
+<div class="docks" id="docks"></div>
+
+<h2>空闲码头</h2>
+<div class="free" id="free-docks"></div>
+</section>
+<section class="col-right">
+<h2>等待叫车</h2>
+<div class="waiting">
+  <table>
+    <thead><tr><th>序号</th><th>预约码</th><th>厂商</th><th>货量</th><th>时段</th><th>签到时间</th></tr></thead>
+    <tbody id="waiting-body"></tbody>
+  </table>
+</div>
+</section>
+</main>
+
+<div class="err" id="err"></div>
+</div>
+
+<script>
+(function () {
+  if (!window.supabase || !window.supabase.createClient) {
+    document.getElementById('err').innerText = '排队组件加载失败，请检查网络后刷新页面';
+    return;
+  }
+  const SUPABASE_URL = 'https://gpjdzgakvqhnpykuqbfr.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_vUAhYoF1D51WyWlPnLzSlA_JDBODtaW';
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function minutesSince(t) {
+    if (!t) return '';
+    const m = Math.max(0, Math.floor((Date.now() - new Date(t).getTime()) / 60000));
+    return m < 60 ? m + ' 分钟' : Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+  }
+
+  function tickClock() {
+    document.getElementById('clock').innerText = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  // 大屏全屏
+  const fsBtn = document.getElementById('btn-fullscreen')
+  const fsRoot = document.documentElement
+  const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement)
+  const syncFsBtn = () => {
+    fsBtn.textContent = isFullscreen() ? '✕ 退出全屏' : '⛶ 全屏'
+  }
+  fsBtn.onclick = async () => {
+    try {
+      if (isFullscreen()) {
+        if (document.exitFullscreen) await document.exitFullscreen()
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen()
+      } else {
+        if (fsRoot.requestFullscreen) await fsRoot.requestFullscreen()
+        else if (fsRoot.webkitRequestFullscreen) fsRoot.webkitRequestFullscreen()
+        else {
+          alert('当前浏览器不支持全屏 API。\n请用遥控器打开浏览器全屏，或改用 Kiosk 浏览器。')
+          return
+        }
+      }
+    } catch (e) {
+      alert('无法进入全屏：' + (e?.message || e) + '\n可尝试遥控器 F11，或改用 Kiosk 浏览器。')
+    }
+    syncFsBtn()
+  }
+  document.addEventListener('fullscreenchange', syncFsBtn)
+  document.addEventListener('webkitfullscreenchange', syncFsBtn)
+  syncFsBtn()
+
+  const params = new URLSearchParams(location.search);
+  const boardWh = (params.get('wh') || '').trim();
+  const boardKey = (params.get('k') || '').trim();
+  const boardName = (params.get('n') || '').trim();
+  if (boardWh) {
+    const display = boardName || boardWh;
+    document.getElementById('board-title').innerText = '收货码头看板 · ' + display;
+    document.title = display + ' 收货码头看板';
+  }
+
+  function fitBoard() {
+    const wrap = document.getElementById('board');
+    if (!wrap) return;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    if (!vh) return;
+    wrap.style.transform = 'none';
+    wrap.style.width = '100%';
+    const h = wrap.scrollHeight;
+    if (!h || h <= vh) return;
+    let scale = vh / h;
+    for (let i = 0; i < 3; i++) {
+      wrap.style.width = (100 / scale) + '%';
+      wrap.style.transform = 'scale(' + scale + ')';
+      const nh = wrap.scrollHeight;
+      const need = vh / nh;
+      if (need >= scale - 0.01) break;
+      scale = need;
+    }
+    wrap.style.width = (100 / scale) + '%';
+    wrap.style.transform = 'scale(' + scale + ')';
+    wrap.style.transformOrigin = 'top left';
+  }
+
+  async function refresh() {    if (!boardWh || !boardKey) {
+      document.getElementById('err').innerText = '请使用仓库专属看板链接（需 wh 和 k 参数）';
+      return;
+    }
+    let data, error;
+    try {
+      const res = await sb.rpc('get_dock_board_wh', { p_warehouse: boardWh, p_token: boardKey });
+      data = res.data; error = res.error;
+    } catch (e) {
+      document.getElementById('err').innerText = '网络异常，重试中...';
+      return;
+    }
+    if (error) {
+      document.getElementById('err').innerText = '加载失败：' + error.message;
+      return;
+    }
+    document.getElementById('err').innerText = '';
+    document.getElementById('updated').innerText = '更新于 ' + new Date().toLocaleTimeString();
+
+    const rows = data || [];
+    if (!rows.length) {
+      document.getElementById('err').innerText = '看板链接无效，或该仓暂无数据';
+    }
+    const calling = rows.filter(r => r.status === 'calling');
+    const free = rows.filter(r => r.status === 'free');
+    const waiting = rows.filter(r => r.status === 'waiting');
+
+    document.getElementById('calling-count').innerText = calling.length;
+    document.getElementById('free-count').innerText = free.length;
+    document.getElementById('waiting-count').innerText = waiting.length;
+
+    document.getElementById('free-docks').innerHTML = free.map(r => `
+      <span class="chip">${esc(r.dock_name)}${r.temp_layer ? ' · ' + esc(r.temp_layer) : ''}</span>`).join('')
+      || '<div class="empty">暂无空闲码头</div>';
+
+    // 卸货中：按码头分组
+    const byDock = new Map();
+    calling.forEach(r => {
+      const d = r.dock_name || r.assigned_dock || '未分配码头';
+      if (!byDock.has(d)) byDock.set(d, []);
+      byDock.get(d).push(r);
+    });
+
+    const dockNames = Array.from(byDock.keys()).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+    document.getElementById('docks').innerHTML = dockNames.map(d => {
+      const rowsD = byDock.get(d);
+      const anyLate = rowsD.some(r => !r.driver_ack_time && r.call_time && (Date.now() - new Date(r.call_time).getTime()) >= 10 * 60000);
+      const ackedRow = rowsD.find(r => r.driver_ack_time);
+      const ackTime = ackedRow && ackedRow.driver_ack_time
+        ? new Date(ackedRow.driver_ack_time).toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
+        : '';
+      const types = rowsD.map(r => r.display_type).filter(Boolean);
+      const cardType = types.includes('越库') ? '越库' : (types.includes('留库') ? '留库' : '');
+      return `
+      <div class="dock busy ${anyLate ? 'late' : ''}">
+        <div class="dock-top">
+          <div class="name">${esc(d)}</div>
+          ${ackedRow ? `<span class="dock-ack">✅ 司机已确认${ackTime ? ' ' + ackTime : ''}</span>` : ''}
+        </div>
+        ${rowsD.map(r => {
+          const mins = r.call_time ? Math.max(0, Math.floor((Date.now() - new Date(r.call_time).getTime()) / 60000)) : 0;
+          const acked = !!r.driver_ack_time;
+          const late = !acked && mins >= 10;
+          return `
+          <div class="code">${esc(r.appointment_code || '-')}</div>
+          <div class="meta">
+            <span>厂商：</span>${esc(r.vendor_name || '-')}<br>
+            <span>货量：</span>${Number(r.boxes || 0)} 箱<br>
+            <span>叫车：</span><b class="${late ? 'late-text' : ''}">${r.call_time ? mins + ' 分钟' + (late ? '（超时）' : '') : '刚刚'}</b>
+          </div>`;
+        }).join('')}
+        ${cardType ? `<span class="dock-type ${cardType === '越库' ? 'cross' : 'store'}">${cardType}</span>` : ''}
+      </div>`;
+    }).join('') || '<div class="empty" style="grid-column:1/-1;">暂无卸货车辆</div>';
+
+    document.getElementById('waiting-body').innerHTML = waiting.map((r, i) => `
+      <tr>
+        <td class="pos">${i + 1}</td>
+        <td class="code">${esc(r.appointment_code || '-')}</td>
+        <td>${esc(r.vendor_name || '-')}</td>
+        <td>${Number(r.boxes || 0)} 箱</td>
+        <td>${esc(r.slot || '-')}</td>
+        <td>${r.check_in_time ? new Date(r.check_in_time).toLocaleTimeString() + '（等 ' + minutesSince(r.check_in_time) + '）' : '-'}</td>
+      </tr>`).join('') || '<tr><td colspan="6" class="empty">暂无排队车辆</td></tr>';
+
+    fitBoard();
+  }
+
+  window.addEventListener('resize', fitBoard);
+  document.addEventListener('fullscreenchange', () => setTimeout(fitBoard, 120));
+  document.addEventListener('webkitfullscreenchange', () => setTimeout(fitBoard, 120));
+
+  refresh();
+  setInterval(refresh, 5000);
+})();
+</script>
 </body>
 </html>
