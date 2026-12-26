@@ -3,9 +3,6 @@
 
 import { supabase } from './supabase.js'
 
-// 维护模式：仅关闭账号登录并踢出现有会话；司机签到/收货/看板不受影响
-supabase.auth.signOut({ scope: 'global' }).catch(() => {})
-
 const SUPABASE_URL = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent)
   ? 'https://api.mahui.pw'
   : 'https://gpjdzgakvqhnpykuqbfr.supabase.co'
@@ -178,6 +175,11 @@ async function loadProfile() {
   if (profile?.status === 0) {
     await supabase.auth.signOut()
     renderLogin('账号已禁用，请联系管理员')
+    return false
+  }
+  if (!admin && profile?.account_type === 'vendor' && !(profile?.vendor_code || '').startsWith('ADMIN_')) {
+    await supabase.auth.signOut({ scope: 'global' })
+    renderLogin('厂商账号已停止使用，请前往新系统 https://ma-wms.mahui.pw 登录')
     return false
   }
   if (profile?.must_change_pwd) {
